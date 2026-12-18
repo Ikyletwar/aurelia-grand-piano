@@ -1,0 +1,4958 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurelia Grand Piano</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="https://surikov.github.io/webaudiofont/npm/dist/WebAudioFontPlayer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.js"></script>
+  <style>
+/* AURELIA — Classic Grand Piano · Fase 1 */
+
+:root {
+  --wk: 48px;              /* lebar satu tuts putih */
+  --kh: 210px;             /* tinggi keyboard */
+  --gold: #c9a227;
+  --gold-bright: #e6c96a;
+  --gold-pale: #f5e3a4;
+  --cream: #ece5d3;
+}
+
+@media (max-width: 640px) {
+  :root { --wk: 36px; --kh: 168px; }
+}
+
+html, body {
+  background: #070708;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--cream);
+  font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  background:
+    radial-gradient(1100px 560px at 50% -12%, rgba(201, 162, 39, 0.09), transparent 62%),
+    radial-gradient(900px 480px at 50% 112%, rgba(120, 20, 28, 0.12), transparent 62%),
+    linear-gradient(180deg, #0c0d10 0%, #08080a 55%, #050506 100%);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+
+.hidden { display: none !important; }
+
+/* ---------- layout dasar (fallback bila utility Tailwind tidak tersedia) ---------- */
+.app-root { display: flex; flex-direction: column; min-height: 100vh; }
+.app-main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px; flex: 1 1 auto; }
+.app-header { padding: 30px 16px 14px; text-align: center; }
+
+@media (max-width: 640px) {
+  .app-main { padding: 0 10px; }
+  .app-header { padding: 18px 12px 10px; }
+}
+
+/* ---------- header brand ---------- */
+.brand-title {
+  margin: 0;
+  font-family: 'Didot', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: clamp(27px, 4.6vw, 44px);
+  line-height: 1.05;
+  letter-spacing: 0.48em;
+  padding-left: 0.48em;
+  background: linear-gradient(180deg, #f9ecc0 0%, #dcb94a 48%, #a17f22 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(201, 162, 39, 0.18));
+}
+
+.brand-sub {
+  margin: 9px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: clamp(9px, 1.2vw, 11px);
+  letter-spacing: 0.52em;
+  padding-left: 0.52em;
+  text-transform: uppercase;
+  color: rgba(230, 201, 106, 0.62);
+}
+
+.brand-sub::before,
+.brand-sub::after {
+  content: '';
+  height: 1px;
+  width: clamp(26px, 8vw, 74px);
+  background: linear-gradient(90deg, transparent, rgba(201, 162, 39, 0.65));
+}
+
+.brand-sub::after { transform: scaleX(-1); }
+
+/* ---------- bodi piano kayu hitam mengilap ---------- */
+.piano-shell {
+  position: relative;
+  border-radius: 22px;
+  padding: 16px 16px 20px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0) 42%),
+    linear-gradient(180deg, #202126 0%, #131418 14%, #08090b 42%, #050506 68%, #0c0d10 88%, #1a1b20 100%);
+  border: 1px solid rgba(201, 162, 39, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+    inset 0 -24px 40px rgba(0, 0, 0, 0.5),
+    0 26px 50px -18px rgba(0, 0, 0, 0.95),
+    0 8px 22px rgba(0, 0, 0, 0.7);
+}
+
+.piano-shell::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 6px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(230, 201, 106, 0.55), transparent);
+  pointer-events: none;
+}
+
+.piano-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(112deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0) 26%,
+    rgba(255, 255, 255, 0) 72%,
+    rgba(255, 255, 255, 0.025) 100%);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .piano-shell { padding: 12px 8px 14px; border-radius: 16px; }
+}
+
+/* ---------- baris kontrol ---------- */
+.piano-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 4px 4px 12px;
+}
+
+.octave-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control-caption {
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(230, 201, 106, 0.55);
+  margin-right: 2px;
+}
+
+.oct-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 162, 39, 0.55);
+  background: linear-gradient(180deg, #27282d 0%, #0e0f11 100%);
+  color: var(--gold-bright);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 5px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease, color 0.15s ease;
+}
+
+.oct-btn:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  color: #fff3c4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 12px rgba(201, 162, 39, 0.35);
+}
+
+.oct-btn:active:not(:disabled) { transform: translateY(1px); }
+.oct-btn:disabled { opacity: 0.35; cursor: default; }
+.oct-btn:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: 2px; }
+
+.octave-value {
+  min-width: 74px;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #efe3bd;
+  white-space: nowrap;
+}
+
+.audio-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(236, 229, 211, 0.72);
+  white-space: nowrap;
+}
+
+.audio-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8a8a8a;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.audio-status[data-state="loading"]::before {
+  background: var(--gold-bright);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.audio-status[data-state="ready"]::before {
+  background: #7fd6a4;
+  box-shadow: 0 0 8px rgba(127, 214, 164, 0.6);
+}
+
+.audio-status[data-state="error"]::before {
+  background: #e06a6a;
+  box-shadow: 0 0 8px rgba(224, 106, 106, 0.5);
+}
+
+@keyframes status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@media (max-width: 520px) {
+  .octave-control .control-caption { display: none; }
+  .octave-value { min-width: 64px; font-size: 13px; }
+  .piano-controls { gap: 8px 10px; padding-bottom: 10px; }
+  .audio-status { font-size: 10px; }
+}
+
+/* ---------- minimap ---------- */
+.minimap {
+  position: relative;
+  height: 34px;
+  margin: 0 2px 10px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0e0f12 0%, #1a1b20 100%);
+  border: 1px solid rgba(201, 162, 39, 0.4);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.04);
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 640px) {
+  .minimap { height: 28px; margin-bottom: 8px; }
+}
+
+.minimap-keys {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.mm-key {
+  flex: 0 0 auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.mm-key.white {
+  background: linear-gradient(180deg, #dcd5c2 0%, #b8af99 100%);
+  border-right: 1px solid rgba(0, 0, 0, 0.38);
+  box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.18);
+}
+
+.mm-key.black {
+  position: absolute;
+  top: 0;
+  height: 62%;
+  z-index: 2;
+  background: linear-gradient(180deg, #2c2d32 0%, #0b0b0d 100%);
+  border-radius: 0 0 1px 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.minimap-viewport {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 3;
+  border: 1px solid #e6c55c;
+  border-radius: 5px;
+  background: rgba(212, 175, 55, 0.16);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 0 10px rgba(212, 175, 55, 0.4),
+    inset 0 0 8px rgba(212, 175, 55, 0.15);
+  cursor: grab;
+  will-change: left, width;
+}
+
+.minimap.dragging { cursor: grabbing; }
+.minimap.dragging .minimap-viewport {
+  cursor: grabbing;
+  background: rgba(212, 175, 55, 0.24);
+}
+
+/* ---------- kain felt merah tua ---------- */
+.felt {
+  position: relative;
+  z-index: 3;
+  height: 12px;
+  margin: 0 0 -1px;
+  border-radius: 5px 5px 0 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 32%),
+    linear-gradient(180deg, #7c1c26 0%, #5a1018 46%, #390a10 100%);
+  box-shadow:
+    0 -1px 0 rgba(201, 162, 39, 0.4),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 640px) {
+  .felt { height: 9px; }
+}
+
+/* ---------- keyboard ---------- */
+.keyboard-stage {
+  position: relative;
+  border-radius: 0 0 12px 12px;
+}
+
+.keyboard-viewport {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: none;
+  overscroll-behavior-x: contain;
+  border-radius: 0 0 12px 12px;
+  background: #08080a;
+  box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.04);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(201, 162, 39, 0.6) rgba(0, 0, 0, 0.45);
+}
+
+.keyboard-viewport::-webkit-scrollbar { height: 8px; }
+.keyboard-viewport::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.5); }
+.keyboard-viewport::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #6b5620 0%, #c9a227 100%);
+  border-radius: 4px;
+  border: 1px solid #1a1408;
+}
+
+.keyboard {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: calc(var(--wk) * 52);
+  height: var(--kh);
+  background: linear-gradient(180deg, #cdbf9f 0%, #9d9074 100%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.key {
+  position: relative;
+  box-sizing: border-box;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.key.white {
+  flex: 0 0 var(--wk);
+  width: var(--wk);
+  height: 100%;
+  z-index: 1;
+  border: 1px solid rgba(40, 30, 18, 0.58);
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  background:
+    linear-gradient(90deg,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0) 14%,
+      rgba(0, 0, 0, 0) 86%,
+      rgba(90, 70, 40, 0.22) 100%),
+    linear-gradient(180deg, #fbf8ee 0%, #f5efdd 60%, #e9e0c8 88%, #d2c5a4 100%);
+  box-shadow:
+    inset 0 -7px 8px -4px rgba(110, 85, 45, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    0 3px 4px rgba(0, 0, 0, 0.45);
+  transform: translateY(0);
+  transition: transform 50ms ease, box-shadow 50ms ease, background 50ms ease;
+}
+
+.key.white.active {
+  background:
+    linear-gradient(90deg,
+      rgba(255, 255, 255, 0.3) 0%,
+      rgba(255, 255, 255, 0) 14%,
+      rgba(0, 0, 0, 0) 86%,
+      rgba(90, 70, 40, 0.25) 100%),
+    linear-gradient(180deg, #efe8d2 0%, #e2d8bc 60%, #d0c4a2 100%);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 -4px 6px -2px rgba(110, 85, 45, 0.4),
+    inset 0 2px 6px rgba(90, 70, 40, 0.25),
+    0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.key.black {
+  position: absolute;
+  top: 0;
+  height: 62%;
+  width: calc(var(--wk) * 0.6);
+  z-index: 2;
+  border: 1px solid #000;
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+  background:
+    linear-gradient(90deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0) 22%,
+      rgba(0, 0, 0, 0) 78%,
+      rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, #323338 0%, #1a1b1e 35%, #0a0a0c 78%, #1e1f23 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -3px 2px rgba(0, 0, 0, 0.85),
+    0 4px 5px rgba(0, 0, 0, 0.65),
+    0 2px 2px rgba(0, 0, 0, 0.5);
+  transform: translateY(0);
+  transition: transform 50ms ease, box-shadow 50ms ease, background 50ms ease;
+}
+
+.key.black.active {
+  transform: translateY(3px);
+  background:
+    linear-gradient(90deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0) 22%,
+      rgba(0, 0, 0, 0) 78%,
+      rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, #3a3b40 0%, #202126 45%, #101013 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 2px rgba(0, 0, 0, 0.85),
+    0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.key-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: rgba(70, 52, 28, 0.7);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.key.black .key-label {
+  bottom: 5px;
+  font-size: 8px;
+  color: rgba(240, 231, 208, 0.74);
+}
+
+.key-shortcut {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  min-width: 13px;
+  padding: 2px 3px;
+  text-align: center;
+  border-radius: 3px;
+  border: 1px solid rgba(70, 52, 28, 0.28);
+  background: rgba(255, 252, 240, 0.55);
+  color: rgba(70, 52, 28, 0.82);
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 1;
+}
+
+.key.black .key-shortcut {
+  top: 5px;
+  border-color: rgba(212, 175, 55, 0.35);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e9d9a6;
+  font-size: 8px;
+}
+
+.keyboard.labels-off .key-label,
+.keyboard.labels-off .key-shortcut { display: none; }
+
+@media (max-width: 640px) {
+  .key-label { font-size: 9px; bottom: 5px; }
+  .key.black .key-label { font-size: 7px; bottom: 4px; }
+  .key-shortcut { top: 4px; font-size: 7px; padding: 1px 2px; min-width: 11px; }
+  .key.black .key-shortcut { top: 4px; font-size: 7px; }
+}
+
+/* ---------- indikator loading (tidak memblokir permainan) ---------- */
+.loading-overlay {
+  position: absolute;
+  left: 50%;
+  top: 20px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(8, 8, 10, 0.9);
+  border: 1px solid rgba(201, 162, 39, 0.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7), 0 0 16px rgba(201, 162, 39, 0.18);
+  color: #f0e5c4;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: overlay-in 0.2s ease;
+}
+
+.loading-bar {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid rgba(201, 162, 39, 0.25);
+  border-top-color: var(--gold-bright);
+  animation: loading-spin 0.8s linear infinite;
+}
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; transform: translate(-50%, 4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ---------- hint QWERTY & footer ---------- */
+.qwerty-hint {
+  margin: 14px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: rgba(236, 229, 211, 0.4);
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .qwerty-hint { font-size: 9px; letter-spacing: 0.1em; margin-top: 10px; }
+}
+
+.app-footer {
+  padding: 18px 14px 26px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+  color: rgba(236, 229, 211, 0.42);
+}
+
+.app-footer p { margin: 0; }
+
+/* ---------- Fase 2: pemilih instrumen, pedal, kontrol analog ---------- */
+.instrument-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 0 4px 12px;
+}
+
+.instrument-row .control-caption {
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+}
+
+.instrument-group {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(201, 162, 39, 0.42);
+  background: linear-gradient(180deg, #1d1e22 0%, #0b0c0e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.inst-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 7px 15px;
+  color: rgba(236, 229, 211, 0.58);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  border-right: 1px solid rgba(201, 162, 39, 0.2);
+  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.inst-btn:last-child { border-right: 0; }
+.inst-btn:hover:not(:disabled) { color: #fff3c4; }
+
+.inst-btn.active {
+  color: #fff6d6;
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.32) 0%, rgba(140, 108, 24, 0.2) 100%);
+  box-shadow: inset 0 0 14px rgba(230, 201, 106, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  text-shadow: 0 0 10px rgba(230, 201, 106, 0.35);
+}
+
+.inst-btn:focus-visible { outline: 1px solid #e6c96a; outline-offset: -3px; }
+.inst-btn:disabled { cursor: default; }
+.inst-btn:disabled:not(.active) { opacity: 0.45; }
+.inst-btn.active:disabled { animation: inst-pulse 1s ease-in-out infinite; }
+
+@keyframes inst-pulse {
+  0%, 100% { box-shadow: inset 0 0 14px rgba(230, 201, 106, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+  50% { box-shadow: inset 0 0 20px rgba(230, 201, 106, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+}
+
+.control-deck {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(201, 162, 39, 0.22);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px 18px;
+  align-items: end;
+}
+
+.deck-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.deck-caption {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(230, 201, 106, 0.6);
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background: linear-gradient(180deg, #232429 0%, #0d0e10 100%);
+  color: rgba(236, 229, 211, 0.82);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 5px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.15s, color 0.15s, box-shadow 0.15s, transform 0.08s;
+}
+
+.toggle-btn:hover { border-color: rgba(230, 201, 106, 0.8); color: #fff3c4; }
+.toggle-btn:active { transform: translateY(1px); }
+.toggle-btn:focus-visible { outline: 1px solid #e6c96a; outline-offset: 2px; }
+
+.toggle-btn.on {
+  border-color: rgba(230, 201, 106, 0.8);
+  color: #fff3c4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 14px rgba(201, 162, 39, 0.22), 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+.lamp {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #4a4030 0%, #231d14 70%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.65);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.lamp.on {
+  background: radial-gradient(circle at 35% 30%, #fff6cf 0%, #ffd76a 40%, #d99a1f 100%);
+  box-shadow: 0 0 6px 1px rgba(255, 205, 90, 0.85), 0 0 14px 3px rgba(230, 170, 40, 0.45), inset 0 0 2px rgba(255, 255, 255, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+}
+
+.value-text {
+  min-width: 36px;
+  text-align: right;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #efe3bd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.analog-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --fill: 50%;
+}
+
+.analog-range:focus-visible { outline: 1px solid #e6c96a; outline-offset: 3px; border-radius: 4px; }
+
+.analog-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #b8922a 0%, #e6c96a var(--fill), #2a2721 var(--fill), #14120e 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.analog-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(circle at 35% 30%, #fff6d0 0%, #e0be55 45%, #8a6c1e 100%);
+  box-shadow: 0 0 0 1px #0a0a0a, 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 8px rgba(212, 175, 55, 0.4);
+}
+
+.analog-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #1a1814;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.analog-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #b8922a, #e6c96a);
+}
+
+.analog-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(circle at 35% 30%, #fff6d0 0%, #e0be55 45%, #8a6c1e 100%);
+  box-shadow: 0 0 0 1px #0a0a0a, 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 8px rgba(212, 175, 55, 0.4);
+}
+
+.analog-select {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 34px;
+  padding: 0 30px 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background-color: #121316;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e6c96a' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #232429 0%, #0d0e10 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 11px center, center;
+  background-size: 10px 6px, 100% 100%;
+  color: #efe3bd;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+.analog-select:hover { border-color: rgba(230, 201, 106, 0.8); }
+.analog-select:focus-visible { outline: 1px solid #e6c96a; outline-offset: 2px; }
+.analog-select option { background: #141518; color: #efe3bd; }
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+}
+
+.stepper .octave-value {
+  min-width: 62px;
+  font-size: 13px;
+}
+
+#transposeDown:disabled,
+#transposeUp:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .instrument-row { gap: 6px 10px; padding-bottom: 10px; }
+  .instrument-row .control-caption { font-size: 8px; letter-spacing: 0.12em; }
+  .inst-btn { padding: 6px 9px; font-size: 10px; letter-spacing: 0.06em; }
+  .control-deck {
+    margin-top: 12px;
+    padding-top: 10px;
+    gap: 10px 12px;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  }
+  .deck-caption { font-size: 8px; letter-spacing: 0.18em; }
+  .toggle-btn { height: 32px; padding: 0 10px; font-size: 10px; gap: 7px; }
+  .analog-select { height: 32px; font-size: 10px; }
+  .slider-row, .stepper { height: 32px; }
+  .stepper { gap: 6px; }
+  .stepper .octave-value { min-width: 56px; font-size: 12px; }
+  .value-text { font-size: 10px; min-width: 32px; }
+}
+
+/* ---------- Fase 3: panel OLED (chord detector + visualizer) ---------- */
+.oled-panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 14px 18px;
+  margin: 0 2px 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgba(230, 201, 106, 0.07) 0%, rgba(230, 201, 106, 0) 46%),
+    linear-gradient(180deg, #0d0f13 0%, #07080a 55%, #0a0b0e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 22px rgba(0, 0, 0, 0.75),
+    0 2px 10px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.oled-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg,
+    rgba(255, 255, 255, 0.045) 0%,
+    rgba(255, 255, 255, 0) 22%,
+    rgba(255, 255, 255, 0) 78%,
+    rgba(255, 255, 255, 0.02) 100%);
+  pointer-events: none;
+}
+
+.oled-chord {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.oled-caption {
+  font-size: 8px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(230, 201, 106, 0.6);
+  white-space: nowrap;
+}
+
+.chord-name {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 2.6vw, 28px);
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: var(--gold-pale);
+  text-shadow: 0 0 14px rgba(230, 201, 106, 0.35), 0 1px 0 rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chord-notes {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(236, 229, 211, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 14px;
+}
+
+.oled-viz {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.oled-viz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.viz-modes {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.viz-mode-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid rgba(201, 162, 39, 0.35);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(236, 229, 211, 0.55);
+  font-family: inherit;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.viz-mode-btn:hover { color: #fff3c4; border-color: rgba(230, 201, 106, 0.7); }
+
+.viz-mode-btn.active {
+  color: #fff6d6;
+  border-color: rgba(230, 201, 106, 0.8);
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.3) 0%, rgba(140, 108, 24, 0.16) 100%);
+  box-shadow: inset 0 0 10px rgba(230, 201, 106, 0.2);
+}
+
+.viz-mode-btn:focus-visible { outline: 1px solid #e6c96a; outline-offset: 1px; }
+
+.visualizer-canvas {
+  display: block;
+  width: 100%;
+  height: 58px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(201, 162, 39, 0.04) 0%, rgba(0, 0, 0, 0.35) 100%);
+  border: 1px solid rgba(201, 162, 39, 0.2);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.8);
+}
+
+/* ---------- Fase 3: penanda scale di tuts ---------- */
+.scale-mark {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6cf 0%, #ffd76a 45%, #b8861e 100%);
+  box-shadow: 0 0 5px rgba(230, 201, 106, 0.75), 0 0 0 1px rgba(40, 30, 10, 0.5);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.key.black .scale-mark {
+  bottom: 20px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+}
+
+.key.in-scale .scale-mark { display: block; }
+
+/* ---------- Fase 3: scale & metronome di deck ---------- */
+.deck-item--wide { grid-column: span 2; }
+
+.metro-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-height: 34px;
+}
+
+.metro-toggle-label { min-width: 32px; text-align: left; }
+
+.mini-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background: linear-gradient(180deg, #232429 0%, #0d0e10 100%);
+  color: #efe3bd;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 5px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.15s, color 0.15s, transform 0.08s;
+}
+
+.mini-btn:hover { border-color: rgba(230, 201, 106, 0.8); color: #fff3c4; }
+.mini-btn:active { transform: translateY(1px); }
+.mini-btn:focus-visible { outline: 1px solid #e6c96a; outline-offset: 2px; }
+
+.metro-timesig {
+  width: 62px;
+  flex: 0 0 auto;
+  padding: 0 22px 0 8px;
+  background-position: right 7px center, center;
+}
+
+.beat-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 2px;
+}
+
+.beat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3a3226 0%, #17140f 70%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  transition: background 0.06s ease, box-shadow 0.06s ease, transform 0.06s ease;
+}
+
+.beat-dot.downbeat {
+  width: 9px;
+  height: 9px;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(230, 201, 106, 0.55);
+}
+
+.beat-dot.active {
+  background: radial-gradient(circle at 35% 30%, #fff6cf 0%, #ffd76a 45%, #d99a1f 100%);
+  box-shadow:
+    0 0 6px 1px rgba(255, 205, 90, 0.85),
+    0 0 12px 3px rgba(230, 170, 40, 0.4),
+    0 0 0 1px rgba(0, 0, 0, 0.5);
+  transform: scale(1.15);
+}
+
+.beat-dot.downbeat.active {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffe08a 40%, #e0a52a 100%);
+}
+
+.metro-bpm-label {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(230, 201, 106, 0.6);
+}
+
+@media (max-width: 640px) {
+  .oled-panel {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .visualizer-canvas { height: 46px; }
+  .chord-name { font-size: 21px; }
+  .deck-item--wide { grid-column: 1 / -1; }
+  .scale-mark { bottom: 19px; width: 5px; height: 5px; margin-left: -2.5px; }
+  .key.black .scale-mark { bottom: 16px; width: 4px; height: 4px; margin-left: -2px; }
+  .metro-row { gap: 6px; min-height: 32px; }
+  .metro-row .toggle-btn { height: 32px; }
+  .mini-btn { height: 32px; padding: 0 9px; font-size: 9px; }
+  .metro-timesig { height: 32px; width: 56px; }
+}
+
+@media (max-width: 520px) {
+  .chord-notes { font-size: 9px; }
+  .viz-mode-btn { font-size: 7px; padding: 3px 7px; }
+  .beat-indicators { gap: 5px; }
+  .beat-dot { width: 7px; height: 7px; }
+  .beat-dot.downbeat { width: 8px; height: 8px; }
+}
+
+/* =====================================================================
+   FASE 4 — STUDIO PANEL (MIDI input, dual recorder, MIDI player)
+   ===================================================================== */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.studio-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(201, 162, 39, 0.18);
+}
+
+.studio-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(201, 162, 39, 0.28);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(201, 162, 39, 0.07), transparent 60%),
+    linear-gradient(180deg, rgba(24, 25, 29, 0.92) 0%, rgba(8, 8, 10, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 24px rgba(0, 0, 0, 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.studio-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-title {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.studio-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(236, 229, 211, 0.7);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.studio-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgba(201, 162, 39, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.studio-status[data-state="ready"],
+.studio-status[data-state="playing"] { color: #f0e5c4; }
+.studio-status[data-state="ready"]::before,
+.studio-status[data-state="playing"]::before {
+  background: var(--gold-bright);
+  box-shadow: 0 0 6px rgba(230, 201, 106, 0.8);
+}
+.studio-status[data-state="loading"]::before { background: #e6c96a; animation: studio-pulse 1s ease-in-out infinite; }
+.studio-status[data-state="recording"] { color: #f3b6ab; }
+.studio-status[data-state="recording"]::before {
+  background: #e0452f;
+  box-shadow: 0 0 7px rgba(224, 69, 47, 0.9);
+  animation: studio-pulse 0.9s ease-in-out infinite;
+}
+.studio-status[data-state="error"] { color: #e8a597; }
+.studio-status[data-state="error"]::before { background: #b8432f; }
+
+@keyframes studio-pulse { 50% { opacity: 0.35; } }
+
+.studio-line {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(236, 229, 211, 0.82);
+  overflow-wrap: anywhere;
+}
+
+.rec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rec-timer { min-width: 34px; }
+
+.rec-btn .lamp { transition: background 0.15s, box-shadow 0.15s; }
+.rec-btn.recording {
+  border-color: rgba(224, 69, 47, 0.8);
+  color: #ffe1da;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 16px rgba(224, 69, 47, 0.35),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+}
+.rec-btn.recording .lamp {
+  background: radial-gradient(circle at 35% 30%, #ffd2c8 0%, #e0452f 55%, #8e1c10 100%);
+  box-shadow: 0 0 8px rgba(224, 69, 47, 0.9);
+}
+
+.rec-preview { width: 100%; height: 34px; margin-top: 2px; border-radius: 8px; }
+.rec-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-link { display: inline-flex; align-items: center; text-decoration: none; }
+.rec-link:hover { color: #fff3c4; }
+.file-btn { display: inline-flex; align-items: center; }
+
+.player-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.player-progress {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+
+.player-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a07f22 0%, var(--gold) 35%, var(--gold-bright) 100%);
+  box-shadow: 0 0 8px rgba(230, 201, 106, 0.55);
+}
+
+.player-time {
+  min-width: 84px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .studio-panel { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .studio-panel { gap: 9px; margin-top: 10px; padding-top: 10px; }
+  .studio-card { padding: 10px 11px; gap: 7px; }
+  .studio-line { font-size: 10px; }
+  .rec-row .mini-btn,
+  .rec-row .toggle-btn { height: 32px; }
+}
+  </style>
+</head>
+<body>
+<div id="app" class="app-root min-h-screen flex flex-col">
+  <header class="app-header text-center">
+    <h1 class="brand-title">AURELIA</h1>
+    <p class="brand-sub">Grand Piano</p>
+  </header>
+
+  <main class="app-main flex-1 w-full max-w-6xl mx-auto">
+    <section class="piano-shell" aria-label="Grand piano interaktif">
+      <div class="piano-controls">
+        <div class="octave-control">
+          <span class="control-caption">Octave</span>
+          <button id="octaveDown" class="oct-btn" type="button" aria-label="Octave turun">−</button>
+          <span id="octaveValue" class="octave-value" aria-live="polite">C4 – G7</span>
+          <button id="octaveUp" class="oct-btn" type="button" aria-label="Octave naik">+</button>
+        </div>
+        <div id="audioStatus" class="audio-status" data-state="idle" role="status" aria-live="polite">Siap</div>
+      </div>
+
+      <div class="instrument-row">
+        <span class="control-caption">Instrumen</span>
+        <div class="instrument-group" role="group" aria-label="Pilih instrumen">
+          <button id="instrumentPiano" class="inst-btn active" type="button" data-instrument="piano" aria-pressed="true">Piano</button>
+          <button id="instrumentFlute" class="inst-btn" type="button" data-instrument="flute" aria-pressed="false">Flute</button>
+          <button id="instrumentTrumpet" class="inst-btn" type="button" data-instrument="trumpet" aria-pressed="false">Trumpet</button>
+          <button id="instrumentSax" class="inst-btn" type="button" data-instrument="sax" aria-pressed="false">Sax</button>
+        </div>
+      </div>
+
+      <div id="oledPanel" class="oled-panel" aria-label="Panel OLED">
+        <div class="oled-chord">
+          <span class="oled-caption">Chord Detector</span>
+          <div id="chordName" class="chord-name" aria-live="polite">—</div>
+          <div id="chordNotes" class="chord-notes">Belum ada not</div>
+        </div>
+        <div class="oled-viz">
+          <div class="oled-viz-head">
+            <span class="oled-caption">Audio Visualizer</span>
+            <div class="viz-modes" role="group" aria-label="Mode visualizer">
+              <button id="vizModeWave" class="viz-mode-btn active" type="button" aria-pressed="true">Waveform</button>
+              <button id="vizModeBars" class="viz-mode-btn" type="button" aria-pressed="false">Bars</button>
+            </div>
+          </div>
+          <canvas id="visualizerCanvas" class="visualizer-canvas" role="img" aria-label="Visualizer audio"></canvas>
+        </div>
+      </div>
+
+      <div id="minimap" class="minimap" role="group" aria-label="Peta keyboard, klik atau geser untuk menggeser tampilan">
+        <div id="minimapKeys" class="minimap-keys"></div>
+        <div id="minimapViewport" class="minimap-viewport"></div>
+      </div>
+
+      <div class="felt" aria-hidden="true"></div>
+
+      <div class="keyboard-stage">
+        <div id="loadingOverlay" class="loading-overlay hidden" role="status" aria-live="polite">
+          <span class="loading-bar" aria-hidden="true"></span>
+          <span class="loading-text">Memuat sampel piano…</span>
+        </div>
+        <div id="keyboardViewport" class="keyboard-viewport">
+          <div id="keyboard" class="keyboard" role="group" aria-label="Keyboard piano 88 tuts"></div>
+        </div>
+      </div>
+
+      <div class="control-deck">
+        <div class="deck-item">
+          <span class="deck-caption">Pedal</span>
+          <button id="sustainToggle" class="toggle-btn" type="button" aria-pressed="false">
+            <span class="lamp" aria-hidden="true"></span>
+            <span>Sustain (Space)</span>
+          </button>
+        </div>
+        <div class="deck-item">
+          <label class="deck-caption" for="masterVolume">Master Volume</label>
+          <div class="slider-row">
+            <input id="masterVolume" class="analog-range" type="range" min="0" max="100" step="1" value="80" aria-label="Master Volume">
+            <span id="masterVolumeValue" class="value-text">80%</span>
+          </div>
+        </div>
+        <div class="deck-item">
+          <label class="deck-caption" for="reverbWet">Hall Reverb</label>
+          <div class="slider-row">
+            <input id="reverbWet" class="analog-range" type="range" min="0" max="100" step="1" value="25" aria-label="Hall Reverb">
+            <span id="reverbWetValue" class="value-text">25%</span>
+          </div>
+        </div>
+        <div class="deck-item">
+          <label class="deck-caption" for="velocitySelect">Velocity</label>
+          <select id="velocitySelect" class="analog-select" aria-label="Velocity sensitivity">
+            <option value="soft">Soft</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+            <option value="dynamic" selected>Dynamic</option>
+          </select>
+        </div>
+        <div class="deck-item">
+          <span class="deck-caption">Transpose</span>
+          <div class="stepper">
+            <button id="transposeDown" class="oct-btn" type="button" aria-label="Transpose turun">−</button>
+            <span id="transposeValue" class="octave-value" aria-live="polite">+0 st</span>
+            <button id="transposeUp" class="oct-btn" type="button" aria-label="Transpose naik">+</button>
+          </div>
+        </div>
+        <div class="deck-item">
+          <span class="deck-caption">Display</span>
+          <button id="keyLabelsToggle" class="toggle-btn on" type="button" aria-pressed="true">
+            <span class="lamp on" aria-hidden="true"></span>
+            <span>Key Labels</span>
+          </button>
+        </div>
+        <div class="deck-item">
+          <label class="deck-caption" for="scaleRoot">Scale Root</label>
+          <select id="scaleRoot" class="analog-select" aria-label="Scale root">
+            <option value="0" selected>C</option>
+            <option value="1">C#</option>
+            <option value="2">D</option>
+            <option value="3">D#</option>
+            <option value="4">E</option>
+            <option value="5">F</option>
+            <option value="6">F#</option>
+            <option value="7">G</option>
+            <option value="8">G#</option>
+            <option value="9">A</option>
+            <option value="10">A#</option>
+            <option value="11">B</option>
+          </select>
+        </div>
+        <div class="deck-item">
+          <label class="deck-caption" for="scaleType">Scale</label>
+          <select id="scaleType" class="analog-select" aria-label="Scale type">
+            <option value="off" selected>Off</option>
+            <option value="major">Major</option>
+            <option value="natural-minor">Natural Minor</option>
+            <option value="harmonic-minor">Harmonic Minor</option>
+            <option value="major-pentatonic">Major Pentatonic</option>
+            <option value="blues">Blues</option>
+          </select>
+        </div>
+        <div class="deck-item deck-item--wide">
+          <span class="deck-caption">Metronome</span>
+          <div class="metro-row">
+            <button id="metronomeToggle" class="toggle-btn" type="button" aria-pressed="false">
+              <span class="lamp" aria-hidden="true"></span>
+              <span class="metro-toggle-label">Start</span>
+            </button>
+            <button id="tapTempo" class="mini-btn" type="button" aria-label="Tap tempo">Tap</button>
+            <select id="timeSig" class="analog-select metro-timesig" aria-label="Time signature">
+              <option value="4/4" selected>4/4</option>
+              <option value="3/4">3/4</option>
+              <option value="6/8">6/8</option>
+            </select>
+            <div id="beatIndicators" class="beat-indicators" aria-hidden="true"></div>
+          </div>
+          <div class="slider-row">
+            <label class="metro-bpm-label" for="metronomeBpm">BPM</label>
+            <input id="metronomeBpm" class="analog-range" type="range" min="40" max="240" step="1" value="100" aria-label="Metronome BPM">
+            <span id="metronomeBpmValue" class="value-text">100 BPM</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="studioPanel" class="studio-panel" aria-label="Studio MIDI dan perekaman">
+        <section class="studio-card" id="midiPanel" aria-labelledby="midiPanelTitle">
+          <div class="studio-card-head">
+            <h2 id="midiPanelTitle" class="studio-title">MIDI Input</h2>
+            <span id="midiStatus" class="studio-status" data-state="idle" role="status" aria-live="polite">Belum aktif</span>
+          </div>
+          <p id="midiDevices" class="studio-line" aria-live="polite">MIDI belum diinisialisasi</p>
+        </section>
+
+        <section class="studio-card" id="recorderPanel" aria-labelledby="recorderPanelTitle">
+          <div class="studio-card-head">
+            <h2 id="recorderPanelTitle" class="studio-title">Recorder</h2>
+            <span id="recordStatus" class="studio-status" data-state="idle" role="status" aria-live="polite">Siap merekam</span>
+          </div>
+          <div class="rec-row">
+            <button id="recordToggle" class="toggle-btn rec-btn" type="button" aria-pressed="false">
+              <span class="lamp" aria-hidden="true"></span>
+              <span id="recordToggleLabel">Record</span>
+            </button>
+            <span id="recordTimer" class="value-text rec-timer" aria-label="Durasi rekaman">0:00</span>
+          </div>
+          <audio id="recordPreview" class="rec-preview hidden" controls preload="metadata" aria-label="Hasil rekaman audio"></audio>
+          <div class="rec-links">
+            <a id="downloadAudio" class="mini-btn rec-link hidden" download="aurelia-recording.webm" aria-disabled="true">Download Audio</a>
+            <a id="downloadMidi" class="mini-btn rec-link hidden" download="aurelia-recording.mid" aria-disabled="true">Download MIDI</a>
+          </div>
+        </section>
+
+        <section class="studio-card" id="playerPanel" aria-labelledby="playerPanelTitle">
+          <div class="studio-card-head">
+            <h2 id="playerPanelTitle" class="studio-title">MIDI Player</h2>
+            <span id="playerStatus" class="studio-status" data-state="idle" role="status" aria-live="polite">Belum ada file</span>
+          </div>
+          <div class="rec-row">
+            <label class="mini-btn file-btn" for="midiFileInput">Load MIDI (.mid)</label>
+            <input id="midiFileInput" class="sr-only" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="Pilih file MIDI">
+            <button id="playerPlay" class="mini-btn" type="button" aria-label="Play" disabled>Play</button>
+            <button id="playerStop" class="mini-btn" type="button" aria-label="Stop" disabled>Stop</button>
+          </div>
+          <p id="playerInfo" class="studio-line" aria-live="polite">Pilih file .mid untuk diputar</p>
+          <div class="player-progress-row">
+            <div id="playerProgress" class="player-progress" role="progressbar" aria-label="Posisi pemutaran" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="playerProgressFill" class="player-progress-fill"></div>
+            </div>
+            <span id="playerTime" class="value-text player-time">0:00 / 0:00</span>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <div class="qwerty-hint" aria-hidden="true">
+      <span>QWERTY &middot; Q = C &middot; Q W E R T Y U I O P A S D F G H J K L Z X C V B N M &middot; Shift + huruf = &#9839;</span>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <p>Piano samples: Salamander Grand Piano by Alexander Holm (CC BY 3.0)</p>
+  </footer>
+</div>
+  <script>
+/* PianoApp.audio — Mesin audio (Fase 1 + Fase 2 + Fase 3 + Fase 4 audio)
+ * Fase 1: Tone.js 14.8.49 Sampler Salamander Grand Piano (30 sampel) + rantai
+ *         Sampler -> masterGain -> Reverb -> Limiter -> rawCtx.destination
+ *         dengan cabang pasca-limiter -> AnalyserNode native -> MediaStreamDestination.
+ * Fase 2: multi-instrumen (piano + WebAudioFont flute/trumpet/sax) yang lewat
+ *         masterGain + Reverb yang sama, sustain pedal, volume, reverb wet, transpose.
+ * Fase 3: master gain dipetakan 0..2.0 (volume ternormalisasi 0..1 * 2.0) dan
+ *         Tone.Limiter(-1) anti-clip setelah Reverb.
+ * Fase 4: Web MIDI bridge (parsing hardware -> callback UI; audio tidak memutar
+ *         note MIDI langsung) dan helper MediaRecorder atas mediaStream.
+ *
+ * Kontrak:
+ *   window.PianoApp.audio {
+ *     state, onStateChange, init, noteOn, noteOff, allNotesOff,
+ *     analyser, streamDestination, mediaStream,
+ *     instrument, instrumentState, onInstrumentChange, setInstrument,
+ *     setSustain, setVolume, setReverb, setTranspose,
+ *     midiSupported, midiStatus, midiInputs, initMidi,
+ *     onMidiDevicesChange, onMidiNoteOn, onMidiNoteOff, onMidiSustain,
+ *     recordingSupported, startAudioRecording, stopAudioRecording
+ *   }
+ */
+(function () {
+  'use strict';
+
+  window.PianoApp = window.PianoApp || {};
+
+  var SAMPLE_BASE_URL = 'https://tonejs.github.io/audio/salamander/';
+  var SAMPLE_URLS = {
+    'A0': 'A0.mp3',
+    'C1': 'C1.mp3',
+    'D#1': 'Ds1.mp3',
+    'F#1': 'Fs1.mp3',
+    'A1': 'A1.mp3',
+    'C2': 'C2.mp3',
+    'D#2': 'Ds2.mp3',
+    'F#2': 'Fs2.mp3',
+    'A2': 'A2.mp3',
+    'C3': 'C3.mp3',
+    'D#3': 'Ds3.mp3',
+    'F#3': 'Fs3.mp3',
+    'A3': 'A3.mp3',
+    'C4': 'C4.mp3',
+    'D#4': 'Ds4.mp3',
+    'F#4': 'Fs4.mp3',
+    'A4': 'A4.mp3',
+    'C5': 'C5.mp3',
+    'D#5': 'Ds5.mp3',
+    'F#5': 'Fs5.mp3',
+    'A5': 'A5.mp3',
+    'C6': 'C6.mp3',
+    'D#6': 'Ds6.mp3',
+    'F#6': 'Fs6.mp3',
+    'A6': 'A6.mp3',
+    'C7': 'C7.mp3',
+    'D#7': 'Ds7.mp3',
+    'F#7': 'Fs7.mp3',
+    'A7': 'A7.mp3',
+    'C8': 'C8.mp3'
+  };
+
+  // Preset WebAudioFont (dimuat dinamis via <script>)
+  var WAF_PRESETS = {
+    flute: {
+      url: 'https://surikov.github.io/webaudiofontdata/sound/0730_Aspirin_sf2_file.js',
+      varName: '_tone_0730_Aspirin_sf2_file'
+    },
+    trumpet: {
+      url: 'https://surikov.github.io/webaudiofontdata/sound/0560_Aspirin_sf2_file.js',
+      varName: '_tone_0560_Aspirin_sf2_file'
+    },
+    sax: {
+      url: 'https://surikov.github.io/webaudiofontdata/sound/0650_Aspirin_sf2_file.js',
+      varName: '_tone_0650_Aspirin_sf2_file'
+    }
+  };
+
+  var LOAD_TIMEOUT_MS = 30000;
+  var REVERB_TIMEOUT_MS = 10000;
+  var PRESET_TIMEOUT_MS = 30000;
+  var PRESET_POLL_MS = 100;
+  var WAF_NOTE_DURATION = 30;
+  var SOUNDING_MIN = 21; // A0
+  var SOUNDING_MAX = 108; // C8
+  var VOLUME_MAX_GAIN = 2.0; // gain master maksimum (volume 1.0 -> gain 2.0)
+
+  // ---- Fase 1 state ----
+  var state = 'idle';
+  var initPromise = null;
+
+  var sampler = null;
+  var masterGain = null;
+  var reverb = null;
+  var limiter = null;
+  var analyserNode = null;
+  var streamDestination = null;
+  var rawContext = null;
+
+  // midi asli yang sedang ditekan (termasuk yang menunggu init/instrumen siap)
+  var activeNotes = new Set();
+
+  // ---- Fase 2 state ----
+  var instrument = 'piano';
+  var instrumentState = 'ready'; // 'ready' | 'loading' | 'error'
+  var instrumentSeq = 0; // token permintaan terakhir (anti-race)
+  var activeRequest = null; // { name, token, promise }
+  var loadedPresets = { piano: true };
+  var presetScriptPromises = {};
+  var wafPlayer = null;
+  var wafEnvelopes = new Map(); // midi asli -> envelope WebAudioFont
+
+  var sustainOn = false;
+  var sustainedNotes = new Set(); // midi asli yang dilepas saat sustain ON
+  var transposeSemitones = 0;
+  var soundingMap = new Map(); // midi asli -> midi yang benar-benar dibunyikan
+
+  var volumeValue = 0.8; // ternormalisasi 0..1; gain = volumeValue * VOLUME_MAX_GAIN
+  var reverbWetValue = 0.25; // reverb.wet
+
+  // ---- Fase 4 state: Web MIDI ----
+  var midiStatus = 'idle'; // 'unsupported' | 'idle' | 'requesting' | 'ready' | 'denied' | 'error'
+  var midiAccess = null;
+  var midiInitPromise = null;
+  var midiInputs = [];
+
+  // ---- Fase 4 state: MediaRecorder ----
+  var mediaRecorder = null;
+  var recordingActive = false;
+  var recordingChunks = [];
+  var recordingMimeType = '';
+  var recordingStartTime = 0;
+  var recordingLastError = null;
+  var recordingStopWaiters = [];
+  var recordingStopPromise = null;
+
+  function setState(next, detail) {
+    if (state === next) return;
+    state = next;
+    var cb = api.onStateChange;
+    if (typeof cb === 'function') {
+      try {
+        cb(next, detail);
+      } catch (err) {
+        console.error('[PianoApp.audio] onStateChange error:', err);
+      }
+    }
+  }
+
+  function notifyInstrument(name, nextState, detail) {
+    var cb = api.onInstrumentChange;
+    if (typeof cb === 'function') {
+      try {
+        cb(name, nextState, detail);
+      } catch (err) {
+        console.error('[PianoApp.audio] onInstrumentChange error:', err);
+      }
+    }
+  }
+
+  function clampVelocity(value) {
+    var n = Number(value);
+    if (!isFinite(n)) n = 0.8;
+    if (n < 0.01) n = 0.01;
+    if (n > 1) n = 1;
+    return n;
+  }
+
+  function clamp01(value, fallback) {
+    var n = Number(value);
+    if (!isFinite(n)) n = fallback;
+    if (n < 0) n = 0;
+    if (n > 1) n = 1;
+    return n;
+  }
+
+  function clampSounding(midi) {
+    var m = Math.round(midi);
+    if (m < SOUNDING_MIN) m = SOUNDING_MIN;
+    if (m > SOUNDING_MAX) m = SOUNDING_MAX;
+    return m;
+  }
+
+  function noteNameOf(midi) {
+    // mis. 61 -> "C#4" (format yang diterima Tone.Sampler)
+    return window.Tone.Frequency(midi, 'midi').toNote();
+  }
+
+  function rampParam(param, value, rampTime) {
+    if (!param) return;
+    try {
+      if (typeof param.rampTo === 'function') {
+        param.rampTo(value, rampTime);
+        return;
+      }
+      if (typeof param.linearRampToValueAtTime === 'function') {
+        var now = (window.Tone && typeof window.Tone.now === 'function') ? window.Tone.now() : 0;
+        if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+        param.linearRampToValueAtTime(value, now + rampTime);
+        return;
+      }
+      param.value = value;
+    } catch (err) {
+      try { param.value = value; } catch (err2) { /* noop */ }
+    }
+  }
+
+  function cleanup() {
+    try { if (reverb) reverb.dispose(); } catch (e) { /* noop */ }
+    try { if (limiter) limiter.dispose(); } catch (e) { /* noop */ }
+    try { if (masterGain) masterGain.dispose(); } catch (e) { /* noop */ }
+    try { if (sampler) sampler.dispose(); } catch (e) { /* noop */ }
+    try { if (analyserNode) analyserNode.disconnect(); } catch (e) { /* noop */ }
+    try { if (streamDestination) streamDestination.disconnect(); } catch (e) { /* noop */ }
+    sampler = null;
+    masterGain = null;
+    reverb = null;
+    limiter = null;
+    analyserNode = null;
+    streamDestination = null;
+    rawContext = null;
+  }
+
+  function cancelAllWafEnvelopes() {
+    wafEnvelopes.forEach(function (env) {
+      try {
+        if (env && typeof env.cancel === 'function') env.cancel();
+      } catch (e) { /* noop */ }
+    });
+    wafEnvelopes.clear();
+  }
+
+  function resetNoteState() {
+    activeNotes.clear();
+    sustainedNotes.clear();
+    soundingMap.clear();
+    cancelAllWafEnvelopes();
+  }
+
+  function withTimeout(promise, ms, message) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error(message));
+      }, ms);
+      Promise.resolve(promise).then(function (value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  async function runInit() {
+    // Pastikan eksekusi selalu asinkron agar initPromise sudah terpasang
+    // sebelum catch/error dapat berjalan.
+    await Promise.resolve();
+
+    try {
+      if (typeof window.Tone === 'undefined' || !window.Tone) {
+        throw new Error('Tone.js belum termuat (periksa script CDN Tone.js 14.8.49).');
+      }
+      var Tone = window.Tone;
+
+      await Tone.start();
+
+      // Raw AudioContext milik Tone (v14.8.49: Tone.getContext().rawContext)
+      var toneCtx = (typeof Tone.getContext === 'function') ? Tone.getContext() : Tone.context;
+      var raw = toneCtx && (toneCtx.rawContext || toneCtx._rawContext);
+      if (!raw && Tone.context) {
+        raw = Tone.context.rawContext || Tone.context._rawContext;
+      }
+      if (!raw && toneCtx && typeof toneCtx.createAnalyser === 'function') {
+        raw = toneCtx;
+      }
+      if (!raw || typeof raw.createAnalyser !== 'function' || typeof raw.createMediaStreamDestination !== 'function' || !raw.destination) {
+        throw new Error('AudioContext native dari Tone tidak tersedia.');
+      }
+      rawContext = raw;
+
+      // Node native: analyser + tujuan stream (keduanya pasca-reverb)
+      analyserNode = raw.createAnalyser();
+      analyserNode.fftSize = 2048;
+      analyserNode.smoothingTimeConstant = 0.8;
+
+      streamDestination = raw.createMediaStreamDestination();
+
+      // Sampel Salamander: 30 file, Sampler melakukan pitch-shift untuk 88 tuts
+      var loadDone = false;
+      var resolveLoad;
+      var rejectLoad;
+      var samplesLoaded = new Promise(function (resolve, reject) {
+        resolveLoad = resolve;
+        rejectLoad = reject;
+      });
+      var onSamplerLoad = function () {
+        if (loadDone) return;
+        loadDone = true;
+        resolveLoad();
+      };
+      var onSamplerError = function (err) {
+        if (loadDone) return;
+        loadDone = true;
+        var msg = (err && err.message) ? err.message : String(err || 'unknown');
+        rejectLoad(new Error('Gagal memuat sampel Salamander: ' + msg));
+      };
+
+      sampler = new Tone.Sampler({
+        urls: SAMPLE_URLS,
+        baseUrl: SAMPLE_BASE_URL,
+        release: 1,
+        onload: onSamplerLoad,
+        onerror: onSamplerError
+      });
+
+      // Terapkan nilai volume & reverb yang mungkin sudah diset sebelum init
+      // (volume ternormalisasi 0..1 dipetakan ke gain 0..2.0)
+      masterGain = new Tone.Gain(volumeValue * VOLUME_MAX_GAIN);
+      reverb = new Tone.Reverb({
+        wet: reverbWetValue,
+        decay: 2.8,
+        preDelay: 0.01
+      });
+      limiter = new Tone.Limiter(-1);
+
+      // Rantai utama: Sampler/WAF -> masterGain -> Reverb -> Limiter -> speaker
+      sampler.connect(masterGain);
+      masterGain.connect(reverb);
+      reverb.connect(limiter);
+      limiter.connect(raw.destination);
+
+      // Cabang pasca-limiter: Limiter -> AnalyserNode native -> MediaStreamDestination
+      limiter.connect(analyserNode);
+      analyserNode.connect(streamDestination);
+
+      // Tunggu sampel ter-load dan impulse response reverb siap
+      await Promise.all([
+        withTimeout(samplesLoaded, LOAD_TIMEOUT_MS, 'Timeout memuat sampel Salamander.'),
+        withTimeout(reverb.ready, REVERB_TIMEOUT_MS, 'Timeout menyiapkan reverb.')
+      ]);
+
+      // Beri satu tick agar reverb memasang buffer hasil render ke convolver-nya
+      await new Promise(function (resolve) { setTimeout(resolve, 0); });
+
+      setState('ready');
+    } catch (err) {
+      resetNoteState();
+      cleanup();
+      var detail = (err && err.message) ? err.message : String(err);
+      console.error('[PianoApp.audio] init gagal:', err);
+      // Izinkan init ulang pada interaksi berikutnya
+      initPromise = null;
+      setState('error', detail);
+    }
+  }
+
+  function init() {
+    if (initPromise) return initPromise;
+    initPromise = runInit();
+    setState('loading');
+    return initPromise;
+  }
+
+  // ---------------- Multi-instrumen (WebAudioFont) ----------------
+
+  function getWafPlayer() {
+    if (!wafPlayer) {
+      var Player = window.WebAudioFontPlayer;
+      if (typeof Player !== 'function') {
+        throw new Error('WebAudioFontPlayer belum termuat (periksa script CDN WebAudioFontPlayer.js).');
+      }
+      wafPlayer = new Player();
+    }
+    return wafPlayer;
+  }
+
+  function getMasterNativeInput() {
+    if (!masterGain) return null;
+    return masterGain.input || masterGain._gainNode || masterGain.output || null;
+  }
+
+  function injectPresetScript(name) {
+    if (presetScriptPromises[name]) return presetScriptPromises[name];
+    var def = WAF_PRESETS[name];
+    if (window[def.varName]) {
+      presetScriptPromises[name] = Promise.resolve();
+      return presetScriptPromises[name];
+    }
+    var p = new Promise(function (resolve, reject) {
+      var head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
+      var script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.async = true;
+      script.src = def.url;
+      script.onload = function () { resolve(); };
+      script.onerror = function () {
+        reject(new Error('Gagal memuat script preset ' + name + ' (' + def.url + ').'));
+      };
+      head.appendChild(script);
+    });
+    // Bila gagal, izinkan percobaan ulang pada permintaan berikutnya
+    p.catch(function () {
+      if (presetScriptPromises[name] === p) {
+        delete presetScriptPromises[name];
+      }
+    });
+    presetScriptPromises[name] = p;
+    return p;
+  }
+
+  async function waitForPresetLoaded(player, name, token, timeoutMs) {
+    var def = WAF_PRESETS[name];
+    var start = Date.now();
+    while (true) {
+      if (token !== instrumentSeq) return false; // sudah ada permintaan lebih baru
+      var ok = false;
+      try {
+        ok = !!(window[def.varName] && player.loader &&
+          typeof player.loader.loaded === 'function' &&
+          player.loader.loaded(def.varName));
+      } catch (e) {
+        ok = false;
+      }
+      if (ok) return true;
+      if (Date.now() - start >= timeoutMs) {
+        throw new Error('Timeout memuat preset ' + name + '.');
+      }
+      await new Promise(function (resolve) { setTimeout(resolve, PRESET_POLL_MS); });
+    }
+  }
+
+  async function loadInstrumentPreset(name, token) {
+    var def = WAF_PRESETS[name];
+    try {
+      if (state !== 'ready' || !rawContext || !masterGain) {
+        await init();
+      }
+      if (state !== 'ready' || !rawContext || !masterGain) {
+        throw new Error('Mesin audio belum siap (state: ' + state + ').');
+      }
+      if (token !== instrumentSeq) return;
+
+      await withTimeout(injectPresetScript(name), PRESET_TIMEOUT_MS,
+        'Timeout memuat script preset ' + name + '.');
+      if (token !== instrumentSeq) return;
+
+      if (!window[def.varName]) {
+        throw new Error('Preset ' + def.varName + ' tidak tersedia setelah script dimuat.');
+      }
+
+      var player = getWafPlayer();
+      player.loader.decodeAfterLoading(rawContext, def.varName);
+
+      var ok = await waitForPresetLoaded(player, name, token, PRESET_TIMEOUT_MS);
+      if (ok) loadedPresets[name] = true;
+      if (token !== instrumentSeq) return;
+      if (!ok) throw new Error('Preset ' + name + ' tidak selesai dimuat.');
+
+      instrumentState = 'ready';
+      notifyInstrument(name, 'ready');
+    } catch (err) {
+      var detail = (err && err.message) ? err.message : String(err);
+      console.error('[PianoApp.audio] setInstrument(' + name + ') gagal:', err);
+      if (token === instrumentSeq) {
+        instrumentState = 'error';
+        notifyInstrument(name, 'error', detail);
+      }
+    }
+  }
+
+  function setInstrument(name) {
+    if (name !== 'piano' && !WAF_PRESETS[name]) {
+      console.warn('[PianoApp.audio] instrumen tidak dikenal:', name);
+      return Promise.resolve();
+    }
+    // Idempoten: sudah aktif dan siap
+    if (instrument === name && instrumentState === 'ready') {
+      return Promise.resolve();
+    }
+    // Permintaan yang sama sedang berjalan: kembalikan promise yang sama
+    if (activeRequest && activeRequest.name === name &&
+        activeRequest.token === instrumentSeq && instrumentState === 'loading') {
+      return activeRequest.promise;
+    }
+
+    // Lepas semua bunyi (termasuk yang ditahan sustain) sebelum ganti instrumen.
+    // sustainOn tetap tersimpan; sustainedNotes dikosongkan oleh allNotesOff.
+    allNotesOff();
+
+    var token = ++instrumentSeq;
+    instrument = name; // nama yang terakhir diminta
+
+    if (name === 'piano') {
+      instrumentState = 'ready';
+      activeRequest = null;
+      notifyInstrument('piano', 'ready');
+      return Promise.resolve();
+    }
+
+    if (loadedPresets[name] === true) {
+      instrumentState = 'ready';
+      activeRequest = null;
+      notifyInstrument(name, 'ready');
+      return Promise.resolve();
+    }
+
+    instrumentState = 'loading';
+    notifyInstrument(name, 'loading');
+    if (token !== instrumentSeq) {
+      // Callback memicu permintaan yang lebih baru
+      return Promise.resolve();
+    }
+
+    var promise = loadInstrumentPreset(name, token);
+    activeRequest = { name: name, token: token, promise: promise };
+    return promise;
+  }
+
+  function triggerWafNote(origMidi, soundingMidi, velocity) {
+    var def = WAF_PRESETS[instrument];
+    var preset = def ? window[def.varName] : null;
+    var target = getMasterNativeInput();
+    if (!preset) throw new Error('Preset instrumen ' + instrument + ' belum tersedia.');
+    if (!target) throw new Error('Node input masterGain tidak tersedia.');
+    var player = getWafPlayer();
+
+    // Bunyi lama untuk tuts ini (bila ada) dihentikan dulu
+    var oldEnv = wafEnvelopes.get(origMidi);
+    if (oldEnv) {
+      wafEnvelopes.delete(origMidi);
+      try {
+        if (typeof oldEnv.cancel === 'function') oldEnv.cancel();
+      } catch (e) { /* noop */ }
+    }
+
+    var volume = Math.max(0.01, Math.min(1, 0.9 * velocity));
+    // queueWaveTable mengembalikan envelope (dengan .cancel()) atau null
+    var env = player.queueWaveTable(
+      rawContext,
+      target,
+      preset,
+      rawContext.currentTime,
+      soundingMidi,
+      WAF_NOTE_DURATION,
+      volume
+    );
+    if (env) wafEnvelopes.set(origMidi, env);
+  }
+
+  // Lepas bunyi untuk satu midi asli (piano sampler maupun WAF envelope)
+  function releaseNoteSound(origMidi) {
+    var hasSounding = soundingMap.has(origMidi);
+    var sounding = hasSounding
+      ? soundingMap.get(origMidi)
+      : clampSounding(origMidi + transposeSemitones);
+    soundingMap.delete(origMidi);
+
+    if (hasSounding && state === 'ready' && sampler) {
+      try {
+        sampler.triggerRelease(noteNameOf(sounding), window.Tone.now());
+      } catch (err) {
+        console.error('[PianoApp.audio] triggerRelease gagal:', err);
+      }
+    }
+
+    if (wafEnvelopes.has(origMidi)) {
+      var env = wafEnvelopes.get(origMidi);
+      wafEnvelopes.delete(origMidi);
+      try {
+        if (env && typeof env.cancel === 'function') env.cancel();
+      } catch (err) {
+        console.error('[PianoApp.audio] envelope.cancel gagal:', err);
+      }
+    }
+  }
+
+  function tryAttack(origMidi, velocity) {
+    if (state !== 'ready' || instrumentState !== 'ready') return;
+    if (!activeNotes.has(origMidi)) return;
+
+    var sounding = clampSounding(origMidi + transposeSemitones);
+    try {
+      if (instrument === 'piano') {
+        if (!sampler) return;
+        sampler.triggerAttack(noteNameOf(sounding), window.Tone.now(), velocity);
+      } else {
+        triggerWafNote(origMidi, sounding, velocity);
+      }
+      soundingMap.set(origMidi, sounding);
+    } catch (err) {
+      activeNotes.delete(origMidi);
+      console.error('[PianoApp.audio] noteOn gagal:', err);
+    }
+  }
+
+  // Resolve saat engine + instrumen terpilih siap, atau gagal (agar tidak loop)
+  function waitForPlayable() {
+    return new Promise(function (resolve) {
+      function check() {
+        if (state === 'error') { resolve(); return; }
+        if (state === 'ready' && (instrumentState === 'ready' || instrumentState === 'error')) {
+          resolve();
+          return;
+        }
+        var p = null;
+        if (state !== 'ready') {
+          p = init();
+        } else if (instrumentState === 'loading' && activeRequest && activeRequest.promise) {
+          p = activeRequest.promise;
+        }
+        if (p && typeof p.then === 'function') {
+          p.then(check, check);
+        } else if (state === 'ready' && instrumentState === 'loading') {
+          // activeRequest belum terpasang (mis. dipicu dari callback): cek lagi
+          setTimeout(check, 50);
+        } else {
+          resolve();
+        }
+      }
+      check();
+    });
+  }
+
+  function noteOn(midi, velocity) {
+    if (typeof midi !== 'number' || !isFinite(midi)) return;
+    var origMidi = Math.round(midi);
+    if (activeNotes.has(origMidi)) return; // duplikat saat masih ditekan: abaikan
+
+    var vel = clampVelocity(velocity === undefined ? 0.8 : velocity);
+    activeNotes.add(origMidi);
+
+    // noteOn untuk midi yang sedang ditahan sustain: mulai ulang note
+    if (sustainedNotes.has(origMidi)) {
+      sustainedNotes.delete(origMidi);
+      releaseNoteSound(origMidi);
+    }
+
+    if (state === 'ready' && sampler && instrumentState === 'ready') {
+      tryAttack(origMidi, vel);
+      return;
+    }
+
+    // Auto-init / tunggu instrumen siap; mainkan hanya jika tuts masih ditekan
+    waitForPlayable().then(function () {
+      if (state !== 'ready' || !sampler || instrumentState !== 'ready') return;
+      if (!activeNotes.has(origMidi)) return;
+      tryAttack(origMidi, vel);
+    }).catch(function (err) {
+      console.error('[PianoApp.audio] noteOn wait error:', err);
+    });
+  }
+
+  function noteOff(midi) {
+    if (typeof midi !== 'number' || !isFinite(midi)) return;
+    var origMidi = Math.round(midi);
+    if (!activeNotes.has(origMidi)) return; // aman bila tidak aktif
+    activeNotes.delete(origMidi);
+
+    if (sustainOn && soundingMap.has(origMidi)) {
+      sustainedNotes.add(origMidi);
+      return;
+    }
+    releaseNoteSound(origMidi);
+  }
+
+  function releaseSustained() {
+    var notes = Array.from(sustainedNotes);
+    sustainedNotes.clear();
+    for (var i = 0; i < notes.length; i++) {
+      releaseNoteSound(notes[i]);
+    }
+  }
+
+  function allNotesOff() {
+    activeNotes.clear();
+    sustainedNotes.clear();
+
+    var keys = [];
+    soundingMap.forEach(function (value, key) {
+      if (keys.indexOf(key) === -1) keys.push(key);
+    });
+    wafEnvelopes.forEach(function (env, key) {
+      if (keys.indexOf(key) === -1) keys.push(key);
+    });
+    for (var i = 0; i < keys.length; i++) {
+      releaseNoteSound(keys[i]);
+    }
+    // Jaring pengaman bila masih ada envelope WAF tersisa
+    cancelAllWafEnvelopes();
+    soundingMap.clear();
+  }
+
+  function setSustain(on) {
+    sustainOn = !!on;
+    if (!sustainOn) {
+      releaseSustained();
+    }
+  }
+
+  function setVolume(v) {
+    volumeValue = clamp01(v, 0.8);
+    if (masterGain && masterGain.gain) {
+      rampParam(masterGain.gain, volumeValue * VOLUME_MAX_GAIN, 0.05);
+    }
+  }
+
+  function setReverb(wet) {
+    reverbWetValue = clamp01(wet, 0.25);
+    if (reverb && reverb.wet) {
+      rampParam(reverb.wet, reverbWetValue, 0.05);
+    }
+  }
+
+  function setTranspose(semitones) {
+    var n = Number(semitones);
+    if (!isFinite(n)) n = 0;
+    n = Math.round(n);
+    if (n < -12) n = -12;
+    if (n > 12) n = 12;
+    transposeSemitones = n;
+  }
+
+  // ---------------- Fase 4: Web MIDI bridge ----------------
+
+  function errorMessageOf(err, fallback) {
+    if (err && typeof err.message === 'string' && err.message) return err.message;
+    if (typeof err === 'string' && err) return err;
+    return fallback;
+  }
+
+  function callMidiCallback(name, args) {
+    var cb = api[name];
+    if (typeof cb !== 'function') return;
+    try {
+      cb.apply(null, args);
+    } catch (err) {
+      console.error('[PianoApp.audio] ' + name + ' error:', err);
+    }
+  }
+
+  function notifyMidiDevices() {
+    callMidiCallback('onMidiDevicesChange', [midiInputs.slice(), midiStatus]);
+  }
+
+  function makeMidiMessageHandler(deviceLabel) {
+    return function (event) {
+      try {
+        handleMidiMessage(event, deviceLabel);
+      } catch (err) {
+        console.error('[PianoApp.audio] parsing MIDI gagal:', err);
+      }
+    };
+  }
+
+  function handleMidiMessage(event, deviceLabel) {
+    var data = event && event.data;
+    if (!data || typeof data.length !== 'number' || data.length < 3) return;
+    var status = data[0] & 0xF0;
+    var d1 = data[1];
+    var d2 = data[2];
+
+    if (status === 0x90 && d2 > 0) {
+      // Note On dengan velocity > 0
+      if (d1 < 21 || d1 > 108) return;
+      callMidiCallback('onMidiNoteOn', [d1, d2 / 127, deviceLabel]);
+      return;
+    }
+    if ((status === 0x90 && d2 === 0) || status === 0x80) {
+      // Note Off (0x8n, atau 0x9n dengan velocity 0)
+      if (d1 < 21 || d1 > 108) return;
+      callMidiCallback('onMidiNoteOff', [d1, deviceLabel]);
+      return;
+    }
+    if (status === 0xB0 && d1 === 64) {
+      // Control Change 64: Sustain pedal
+      callMidiCallback('onMidiSustain', [d2 >= 64, deviceLabel]);
+    }
+  }
+
+  function refreshMidiInputs(access) {
+    var list = [];
+    var idx = 0;
+
+    function addInput(input) {
+      idx++;
+      if (!input) return;
+      var rawName = (typeof input.name === 'string') ? input.name : '';
+      var label = rawName || ('MIDI Input ' + idx);
+      var id = (input.id !== undefined && input.id !== null && String(input.id) !== '')
+        ? String(input.id)
+        : ('midi-input-' + idx);
+      var manufacturer = (typeof input.manufacturer === 'string') ? input.manufacturer : '';
+      var inputState = (typeof input.state === 'string' && input.state) ? input.state : 'connected';
+      list.push({
+        id: id,
+        name: label,
+        manufacturer: manufacturer,
+        state: inputState
+      });
+      try {
+        input.onmidimessage = makeMidiMessageHandler(label);
+      } catch (err) {
+        console.error('[PianoApp.audio] gagal memasang handler MIDI:', err);
+      }
+    }
+
+    try {
+      var inputs = access && access.inputs;
+      if (inputs && typeof inputs.forEach === 'function') {
+        inputs.forEach(function (input) { addInput(input); });
+      } else if (inputs && typeof inputs.values === 'function') {
+        var it = inputs.values();
+        var step = it.next();
+        while (!step.done) {
+          addInput(step.value);
+          step = it.next();
+        }
+      }
+    } catch (err) {
+      console.error('[PianoApp.audio] enumerasi MIDI gagal:', err);
+    }
+
+    midiInputs = list;
+    notifyMidiDevices();
+  }
+
+  function attachMidiAccess(access) {
+    try {
+      access.onstatechange = function () {
+        if (midiAccess !== access) return;
+        try {
+          refreshMidiInputs(access);
+        } catch (err) {
+          console.error('[PianoApp.audio] refresh MIDI gagal:', err);
+        }
+      };
+    } catch (err) {
+      console.error('[PianoApp.audio] gagal memasang onstatechange MIDI:', err);
+    }
+  }
+
+  function initMidi() {
+    var supported = (typeof navigator !== 'undefined') && !!navigator &&
+      typeof navigator.requestMIDIAccess === 'function';
+    if (!supported) {
+      midiStatus = 'unsupported';
+      midiInputs = [];
+      midiInitPromise = null;
+      notifyMidiDevices();
+      return Promise.resolve(false);
+    }
+    if (midiStatus === 'ready' && midiAccess) {
+      refreshMidiInputs(midiAccess);
+      return Promise.resolve(true);
+    }
+    if (midiInitPromise) return midiInitPromise;
+
+    midiStatus = 'requesting';
+    notifyMidiDevices();
+
+    var p = (async function () {
+      await Promise.resolve();
+      try {
+        var access = await navigator.requestMIDIAccess({ sysex: false });
+        if (!access) throw new Error('MIDI access tidak tersedia.');
+        midiAccess = access;
+        midiStatus = 'ready';
+        attachMidiAccess(access);
+        refreshMidiInputs(access);
+        return true;
+      } catch (err) {
+        var errName = err && err.name;
+        midiStatus = (errName === 'SecurityError' || errName === 'NotAllowedError') ? 'denied' : 'error';
+        midiAccess = null;
+        midiInputs = [];
+        midiInitPromise = null; // izinkan percobaan ulang
+        console.warn('[PianoApp.audio] initMidi gagal:', err);
+        notifyMidiDevices();
+        return false;
+      }
+    })();
+    midiInitPromise = p;
+    return p;
+  }
+
+  // ---------------- Fase 4: MediaRecorder helper ----------------
+
+  function pickRecorderMimeType() {
+    var candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/ogg;codecs=opus'
+    ];
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder ||
+        typeof MediaRecorder.isTypeSupported !== 'function') {
+      return '';
+    }
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+      } catch (err) { /* coba kandidat berikutnya */ }
+    }
+    return '';
+  }
+
+  function resetRecorderState() {
+    var rec = mediaRecorder;
+    if (rec) {
+      try {
+        rec.ondataavailable = null;
+        rec.onerror = null;
+        rec.onstop = null;
+      } catch (err) { /* noop */ }
+    }
+    mediaRecorder = null;
+    recordingActive = false;
+    recordingChunks = [];
+    recordingMimeType = '';
+    recordingStartTime = 0;
+    recordingLastError = null;
+  }
+
+  function finalizeRecording() {
+    if (!mediaRecorder && recordingStopWaiters.length === 0) return;
+
+    var result;
+    if (recordingLastError) {
+      result = { blob: null, error: recordingLastError };
+    } else {
+      var type = recordingMimeType || (mediaRecorder && mediaRecorder.mimeType) || '';
+      var blob = null;
+      try {
+        if (typeof Blob !== 'undefined') {
+          blob = new Blob(recordingChunks, type ? { type: type } : undefined);
+        }
+      } catch (err) {
+        blob = null;
+      }
+      if (blob) {
+        result = {
+          blob: blob,
+          mimeType: type,
+          size: blob.size,
+          durationMs: Math.max(0, Date.now() - recordingStartTime)
+        };
+      } else {
+        result = { blob: null, error: 'Gagal membuat Blob rekaman.' };
+      }
+    }
+
+    var waiters = recordingStopWaiters.slice();
+    recordingStopWaiters.length = 0;
+    resetRecorderState();
+    for (var i = 0; i < waiters.length; i++) {
+      try {
+        waiters[i](result);
+      } catch (err) { /* noop */ }
+    }
+  }
+
+  function startAudioRecording() {
+    if (state !== 'ready') {
+      return Promise.resolve({ started: false, error: 'Audio belum siap (state: ' + state + ').' });
+    }
+    var stream = streamDestination ? streamDestination.stream : null;
+    if (!stream) {
+      return Promise.resolve({ started: false, error: 'Stream audio belum tersedia.' });
+    }
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder) {
+      return Promise.resolve({ started: false, error: 'MediaRecorder tidak didukung browser ini.' });
+    }
+    if (recordingActive || (mediaRecorder && mediaRecorder.state === 'recording')) {
+      return Promise.resolve({ started: false, error: 'Perekaman sedang berjalan.' });
+    }
+
+    var chosen = pickRecorderMimeType();
+    var recorder = null;
+    try {
+      recorder = chosen ? new MediaRecorder(stream, { mimeType: chosen }) : new MediaRecorder(stream);
+    } catch (err) {
+      try {
+        recorder = new MediaRecorder(stream);
+        chosen = '';
+      } catch (err2) {
+        return Promise.resolve({
+          started: false,
+          error: 'Gagal membuat MediaRecorder: ' + errorMessageOf(err2, 'unknown')
+        });
+      }
+    }
+
+    recordingChunks = [];
+    recordingLastError = null;
+    recordingMimeType = recorder.mimeType || chosen || '';
+    recordingStartTime = Date.now();
+    mediaRecorder = recorder;
+    recordingActive = true;
+
+    recorder.ondataavailable = function (ev) {
+      try {
+        if (ev && ev.data && (typeof ev.data.size !== 'number' || ev.data.size > 0)) {
+          recordingChunks.push(ev.data);
+        }
+      } catch (err) { /* noop */ }
+    };
+    recorder.onerror = function (ev) {
+      recordingLastError = errorMessageOf(ev && ev.error, 'Terjadi kesalahan saat merekam.');
+      try {
+        if (mediaRecorder === recorder && recorder.state && recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      } catch (err) { /* noop */ }
+      finalizeRecording();
+    };
+    recorder.onstop = function () {
+      finalizeRecording();
+    };
+
+    try {
+      recorder.start();
+    } catch (err) {
+      resetRecorderState();
+      return Promise.resolve({
+        started: false,
+        error: 'Gagal memulai rekaman: ' + errorMessageOf(err, 'unknown')
+      });
+    }
+
+    return Promise.resolve({ started: true, mimeType: recordingMimeType });
+  }
+
+  function stopAudioRecording() {
+    if (recordingStopPromise) return recordingStopPromise;
+    if (!mediaRecorder || !recordingActive) {
+      return Promise.resolve({ blob: null, error: 'Tidak ada rekaman' });
+    }
+
+    var rec = mediaRecorder;
+    var promise = new Promise(function (resolve) {
+      recordingStopWaiters.push(resolve);
+    });
+    recordingStopPromise = promise;
+    promise.then(function () {
+      if (recordingStopPromise === promise) recordingStopPromise = null;
+    });
+
+    try {
+      if (rec.state === 'inactive') {
+        finalizeRecording();
+      } else {
+        rec.stop();
+      }
+    } catch (err) {
+      recordingLastError = 'Gagal menghentikan rekaman: ' + errorMessageOf(err, 'unknown');
+      finalizeRecording();
+    }
+    return promise;
+  }
+
+  var api = {
+    get state() {
+      return state;
+    },
+    onStateChange: null,
+    init: init,
+    noteOn: noteOn,
+    noteOff: noteOff,
+    allNotesOff: allNotesOff,
+    get analyser() {
+      return analyserNode;
+    },
+    get streamDestination() {
+      return streamDestination;
+    },
+    get mediaStream() {
+      return streamDestination ? streamDestination.stream : null;
+    },
+
+    // ---- Fase 2 ----
+    get instrument() {
+      return instrument;
+    },
+    get instrumentState() {
+      return instrumentState;
+    },
+    onInstrumentChange: null,
+    setInstrument: setInstrument,
+    setSustain: setSustain,
+    setVolume: setVolume,
+    setReverb: setReverb,
+    setTranspose: setTranspose,
+
+    // ---- Fase 4: Web MIDI ----
+    get midiSupported() {
+      return (typeof navigator !== 'undefined') && !!navigator &&
+        typeof navigator.requestMIDIAccess === 'function';
+    },
+    get midiStatus() {
+      return midiStatus;
+    },
+    get midiInputs() {
+      return midiInputs.slice();
+    },
+    onMidiDevicesChange: null,
+    onMidiNoteOn: null,
+    onMidiNoteOff: null,
+    onMidiSustain: null,
+    initMidi: initMidi,
+
+    // ---- Fase 4: MediaRecorder ----
+    get recordingSupported() {
+      return (typeof MediaRecorder !== 'undefined') && !!MediaRecorder &&
+        !!(streamDestination && streamDestination.stream);
+    },
+    startAudioRecording: startAudioRecording,
+    stopAudioRecording: stopAudioRecording
+  };
+
+  window.PianoApp.audio = api;
+})();
+  </script>
+  <script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     AURELIA — Grand Piano · Fase 1–4 (UI, tanpa build tool)
+     88 tuts (A0–C8), minimap, Pointer Events multi-touch, keyboard QWERTY
+     26 tuts putih + Shift = sharp (Q = C), instrumen, sustain, volume/reverb,
+     velocity, transpose, label not, OLED chord detector + visualizer,
+     scale highlighter, metronom, Web MIDI input, dual recorder
+     (MediaRecorder + .mid), MIDI player (.mid import).
+     Audio diakses HANYA lewat window.PianoApp.audio (defensif).
+     ===================================================================== */
+
+  var MIN_MIDI = 21;   /* A0 */
+  var MAX_MIDI = 108;  /* C8 */
+  var TRANSPOSE_MIN = -12;
+  var TRANSPOSE_MAX = 12;
+  var WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+  var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  /* 26 tombol huruf -> 26 tuts putih berurutan dalam satu blok */
+  var QWERTY_ORDER = [
+    'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP',
+    'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL',
+    'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM'
+  ];
+  var QWERTY_INDEX = {};
+  var QWERTY_CHAR = {};
+  QWERTY_ORDER.forEach(function (code, i) {
+    QWERTY_INDEX[code] = i;
+    QWERTY_CHAR[code] = code.slice(3);
+  });
+
+  /* 52 tuts putih A0..C8; blok 26 tuts putih mulai dari C:
+     indeks [2,9,16,23,30] = C1..G4, C2..G5, C3..G6, C4..G7, C5..C8 */
+  var WHITE_KEYS = [];
+  (function () {
+    for (var m = MIN_MIDI; m <= MAX_MIDI; m++) {
+      if (WHITE_PCS.indexOf(m % 12) !== -1) WHITE_KEYS.push(m);
+    }
+  })();
+  var LEVEL_START = [2, 9, 16, 23, 30];
+  var LEVEL_COUNT = QWERTY_ORDER.length;
+  var BASE_MIN = 0;
+  var BASE_MAX = LEVEL_START.length - 1;
+  var DEFAULT_BASE_OCTAVE = 3; /* C4–G7 → Q = C4 (60), M = G7 (103) */
+
+  var INSTRUMENTS = { piano: 'Piano', flute: 'Flute', trumpet: 'Trumpet', sax: 'Sax' };
+  /* Velocity tetap untuk keyboard QWERTY; mode dinamis memakai 0.7 (pointer: 0.35–0.95) */
+  var VELOCITY = { soft: 0.35, medium: 0.65, hard: 0.95, dynamic: 0.7 };
+
+  /* Fase 3 — pola akor (interval dari root, urut prioritas) */
+  var CHORD_PATTERNS = [
+    { intervals: [0, 4, 7], suffix: ' Major' },
+    { intervals: [0, 3, 7], suffix: 'm' },
+    { intervals: [0, 3, 6], suffix: 'dim' },
+    { intervals: [0, 4, 8], suffix: 'aug' },
+    { intervals: [0, 2, 7], suffix: 'sus2' },
+    { intervals: [0, 5, 7], suffix: 'sus4' },
+    { intervals: [0, 4, 7, 11], suffix: 'maj7' },
+    { intervals: [0, 4, 7, 10], suffix: '7' },
+    { intervals: [0, 3, 7, 10], suffix: 'm7' },
+    { intervals: [0, 3, 7, 11], suffix: 'mMaj7' },
+    { intervals: [0, 3, 6, 10], suffix: 'm7b5' },
+    { intervals: [0, 3, 6, 9], suffix: 'dim7' },
+    { intervals: [0, 4, 7, 9], suffix: '6' },
+    { intervals: [0, 3, 7, 9], suffix: 'm6' },
+    { intervals: [0, 2, 4, 7], suffix: 'add9' },
+    { intervals: [0, 2, 4, 7, 11], suffix: 'maj9' },
+    { intervals: [0, 2, 4, 7, 10], suffix: '9' },
+    { intervals: [0, 2, 3, 7, 10], suffix: 'm9' },
+    { intervals: [0, 5, 7, 10], suffix: '7sus4' },
+    { intervals: [0, 2, 4, 7, 9], suffix: '6/9' },
+    { intervals: [0, 7], suffix: '5' }
+  ];
+
+  /* Fase 3 — interval scale (semitone dari root) */
+  var SCALES = {
+    'major': [0, 2, 4, 5, 7, 9, 11],
+    'natural-minor': [0, 2, 3, 5, 7, 8, 10],
+    'harmonic-minor': [0, 2, 3, 5, 7, 8, 11],
+    'major-pentatonic': [0, 2, 4, 7, 9],
+    'blues': [0, 3, 5, 6, 7, 10]
+  };
+
+  /* ---------- helper ---------- */
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function isWhite(midi) { return WHITE_PCS.indexOf(midi % 12) !== -1; }
+  function noteName(midi) { return NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1); }
+  function nowSeconds() {
+    return ((window.performance && typeof window.performance.now === 'function')
+      ? window.performance.now() : Date.now()) / 1000;
+  }
+
+  /* ---------- elemen ---------- */
+  var keyboard = $('keyboard');
+  var vp = $('keyboardViewport');
+  var minimap = $('minimap');
+  var minimapKeys = $('minimapKeys');
+  var minimapViewport = $('minimapViewport');
+  var octaveDown = $('octaveDown');
+  var octaveUp = $('octaveUp');
+  var octaveValue = $('octaveValue');
+  var audioStatus = $('audioStatus');
+  var loadingOverlay = $('loadingOverlay');
+  var loadingText = loadingOverlay ? loadingOverlay.querySelector('.loading-text') : null;
+
+  var instrumentButtons = {
+    piano: $('instrumentPiano'),
+    flute: $('instrumentFlute'),
+    trumpet: $('instrumentTrumpet'),
+    sax: $('instrumentSax')
+  };
+  var sustainToggle = $('sustainToggle');
+  var sustainLamp = sustainToggle ? sustainToggle.querySelector('.lamp') : null;
+  var masterVolume = $('masterVolume');
+  var masterVolumeValue = $('masterVolumeValue');
+  var reverbWet = $('reverbWet');
+  var reverbWetValue = $('reverbWetValue');
+  var velocitySelect = $('velocitySelect');
+  var transposeDown = $('transposeDown');
+  var transposeUp = $('transposeUp');
+  var transposeValue = $('transposeValue');
+  var keyLabelsToggle = $('keyLabelsToggle');
+  var labelsLamp = keyLabelsToggle ? keyLabelsToggle.querySelector('.lamp') : null;
+
+  /* Fase 3 — elemen (di-guard per fitur, tidak memblokir Fase 1/2 bila absen) */
+  var chordNameEl = $('chordName');
+  var chordNotesEl = $('chordNotes');
+  var vizCanvas = $('visualizerCanvas');
+  var vizModeWave = $('vizModeWave');
+  var vizModeBars = $('vizModeBars');
+  var scaleRootEl = $('scaleRoot');
+  var scaleTypeEl = $('scaleType');
+  var metronomeToggle = $('metronomeToggle');
+  var metronomeLamp = metronomeToggle ? metronomeToggle.querySelector('.lamp') : null;
+  var metronomeLabel = metronomeToggle ? metronomeToggle.querySelector('.metro-toggle-label') : null;
+  var metronomeBpm = $('metronomeBpm');
+  var metronomeBpmValue = $('metronomeBpmValue');
+  var tapTempoBtn = $('tapTempo');
+  var timeSigSelect = $('timeSig');
+  var beatIndicators = $('beatIndicators');
+
+  /* Fase 4 — elemen (di-guard per fitur, tidak memblokir fitur lama) */
+  var midiStatusEl = $('midiStatus');
+  var midiDevicesEl = $('midiDevices');
+  var recordToggle = $('recordToggle');
+  var recordLamp = recordToggle ? recordToggle.querySelector('.lamp') : null;
+  var recordToggleLabel = $('recordToggleLabel');
+  var recordStatusEl = $('recordStatus');
+  var recordTimerEl = $('recordTimer');
+  var recordPreviewEl = $('recordPreview');
+  var downloadAudioLink = $('downloadAudio');
+  var downloadMidiLink = $('downloadMidi');
+  var midiFileInput = $('midiFileInput');
+  var playerPlayBtn = $('playerPlay');
+  var playerStopBtn = $('playerStop');
+  var playerStatusEl = $('playerStatus');
+  var playerInfoEl = $('playerInfo');
+  var playerProgressBar = $('playerProgress');
+  var playerProgressFill = $('playerProgressFill');
+  var playerTimeEl = $('playerTime');
+
+  if (!keyboard || !vp || !minimap || !minimapKeys || !minimapViewport ||
+      !octaveDown || !octaveUp || !octaveValue || !audioStatus || !loadingOverlay ||
+      !instrumentButtons.piano || !instrumentButtons.flute || !instrumentButtons.trumpet ||
+      !instrumentButtons.sax || !sustainToggle || !masterVolume || !masterVolumeValue ||
+      !reverbWet || !reverbWetValue || !velocitySelect || !transposeDown || !transposeUp ||
+      !transposeValue || !keyLabelsToggle) {
+    return; /* markup tidak lengkap — jangan lempar error ke halaman */
+  }
+
+  /* =====================================================================
+     STATE UI
+     ===================================================================== */
+  var userInteracted = false;
+  var audioInitCalled = false;
+  var engineState = 'idle';
+  var engineDetail = '';
+  var selectedInstrument = 'piano';   /* pilihan UI (optimistik saat memuat) */
+  var confirmedInstrument = 'piano';  /* instrumen yang benar-benar aktif */
+  var instrumentPending = null;       /* nama yang sedang dimuat | null */
+  var instrumentError = null;         /* label instrumen yang gagal | null */
+  var instrumentErrorDetail = '';
+  var sustainLatched = false;         /* toggle tombol Sustain */
+  var spaceHeld = false;              /* Space ditahan */
+  var lastSustain = null;             /* nilai terakhir yang dikirim ke audio */
+  var velocityMode = 'dynamic';
+  var transpose = 0;
+  var labelsOn = true;
+
+  /* =====================================================================
+     AUDIO (defensif; setter Fase 2 hanya dipanggil bila tersedia)
+     ===================================================================== */
+  function getAudio() {
+    return (window.PianoApp && window.PianoApp.audio) || null;
+  }
+
+  function setInstrumentButtonsDisabled(disabled) {
+    Object.keys(instrumentButtons).forEach(function (name) {
+      if (instrumentButtons[name]) instrumentButtons[name].disabled = !!disabled;
+    });
+  }
+
+  function markInstrument(name) {
+    Object.keys(instrumentButtons).forEach(function (key) {
+      var btn = instrumentButtons[key];
+      if (!btn) return;
+      var on = key === name;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /* Satu pintu untuk #audioStatus + #loadingOverlay.
+     Teks memuat: instrumen yang sedang dimuat > sampel engine. */
+  function renderAudioUI() {
+    var text = null;
+    if (instrumentPending) text = 'Memuat ' + (INSTRUMENTS[instrumentPending] || 'instrumen') + '…';
+    else if (engineState === 'loading') text = 'Memuat sampel piano…';
+
+    if (text) {
+      audioStatus.dataset.state = 'loading';
+      audioStatus.textContent = text;
+      if (loadingText) loadingText.textContent = text;
+      loadingOverlay.classList.remove('hidden');
+      audioStatus.title = '';
+    } else if (engineState === 'error') {
+      audioStatus.dataset.state = 'error';
+      audioStatus.textContent = 'Audio gagal dimuat';
+      loadingOverlay.classList.add('hidden');
+      audioStatus.title = engineDetail || '';
+    } else if (instrumentError) {
+      audioStatus.dataset.state = 'error';
+      audioStatus.textContent = 'Gagal memuat ' + instrumentError;
+      loadingOverlay.classList.add('hidden');
+      audioStatus.title = instrumentErrorDetail || '';
+    } else {
+      audioStatus.dataset.state = (engineState === 'ready') ? 'ready' : 'idle';
+      audioStatus.textContent = 'Siap';
+      loadingOverlay.classList.add('hidden');
+      audioStatus.title = '';
+    }
+  }
+
+  function applyAudioState(state, detail) {
+    var nextState = state || 'idle';
+    var hasDetail = detail !== undefined && detail !== null && detail !== '';
+    if (hasDetail) engineDetail = String(detail.message || detail);
+    else if (nextState !== engineState) engineDetail = '';
+    engineState = nextState;
+
+    if (engineState === 'error') {
+      /* engine gagal: jangan biarkan tombol/overlay instrumen menggantung */
+      if (instrumentPending) {
+        instrumentPending = null;
+        selectedInstrument = confirmedInstrument;
+        markInstrument(confirmedInstrument);
+        setInstrumentButtonsDisabled(false);
+      }
+    } else if (engineState === 'ready' && instrumentPending) {
+      var a = getAudio();
+      if (a && a.instrument === instrumentPending && a.instrumentState === 'ready') {
+        applyInstrumentChange(instrumentPending, 'ready');
+        return;
+      }
+    }
+    renderAudioUI();
+  }
+
+  function handleInstrumentError(name, detail) {
+    var failed = (name && INSTRUMENTS[name]) ? name : selectedInstrument;
+    instrumentPending = null;
+    selectedInstrument = confirmedInstrument;
+    markInstrument(confirmedInstrument);
+    setInstrumentButtonsDisabled(false);
+
+    /* Pulihkan engine ke instrumen yang sudah aktif (mis. Piano) agar tetap bisa
+       dimainkan; callback 'ready' sinkron dari pemulihan ini terjadi SEBELUM
+       pesan error dipasang di bawah. */
+    var a = getAudio();
+    if (a && typeof a.setInstrument === 'function' &&
+        typeof a.instrument !== 'undefined' && a.instrument !== confirmedInstrument) {
+      try {
+        var restore = a.setInstrument(confirmedInstrument);
+        if (restore && typeof restore.then === 'function') restore.catch(function () {});
+      } catch (err) { /* abaikan */ }
+    }
+
+    instrumentError = INSTRUMENTS[failed] || 'instrumen';
+    instrumentErrorDetail = detail ? String(detail.message || detail) : '';
+    renderAudioUI();
+    if (instrumentErrorDetail) {
+      audioStatus.title = 'Gagal memuat ' + instrumentError + ': ' + instrumentErrorDetail;
+    }
+  }
+
+  function applyInstrumentChange(name, state, detail) {
+    var valid = !!(name && INSTRUMENTS[name]);
+
+    if (state === 'loading') {
+      var target = valid ? name : selectedInstrument;
+      instrumentPending = target;
+      instrumentError = null;
+      instrumentErrorDetail = '';
+      selectedInstrument = target;
+      markInstrument(target);
+      setInstrumentButtonsDisabled(true);
+      renderAudioUI();
+      return;
+    }
+
+    if (state === 'ready') {
+      instrumentPending = null;
+      instrumentError = null;
+      instrumentErrorDetail = '';
+      if (valid) {
+        confirmedInstrument = name;
+        selectedInstrument = name;
+        markInstrument(name);
+      }
+      setInstrumentButtonsDisabled(false);
+      renderAudioUI();
+      return;
+    }
+
+    if (state === 'error') {
+      handleInstrumentError(valid ? name : selectedInstrument, detail);
+    }
+  }
+
+  function selectInstrument(name) {
+    if (!INSTRUMENTS[name]) return;
+    ensureAudio();
+    if (instrumentPending) return;
+
+    var current = getAudio();
+    var engineOk = !current ||
+      ((typeof current.instrument === 'undefined' || current.instrument === name) &&
+       (typeof current.instrumentState === 'undefined' || current.instrumentState === 'ready'));
+    if (selectedInstrument === name && confirmedInstrument === name && engineOk) return;
+
+    /* Ganti instrumen = semua bunyi dihentikan engine; lepaskan juga tuts yang
+       sedang ditekan agar visual/ref-count tidak nyangkut. */
+    releaseAll();
+
+    selectedInstrument = name;
+    instrumentPending = name;
+    instrumentError = null;
+    instrumentErrorDetail = '';
+    markInstrument(name);
+    setInstrumentButtonsDisabled(true);
+    renderAudioUI();
+
+    var a = getAudio();
+    if (!a || typeof a.setInstrument !== 'function') {
+      /* API instrumen belum tersedia: jangan biarkan UI menunggu selamanya */
+      confirmedInstrument = name;
+      instrumentPending = null;
+      setInstrumentButtonsDisabled(false);
+      renderAudioUI();
+      return;
+    }
+
+    try {
+      var result = a.setInstrument(name);
+      if (result && typeof result.then === 'function') {
+        result.then(function () {
+          if (instrumentPending !== name) return;
+          var cur = getAudio();
+          if (!cur) { applyInstrumentChange(name, 'ready'); return; }
+          if (cur.instrument === name && cur.instrumentState === 'ready') {
+            applyInstrumentChange(name, 'ready');
+          } else if (cur.instrumentState === 'error') {
+            handleInstrumentError(name, null);
+          }
+        }, function (err) {
+          if (instrumentPending === name) handleInstrumentError(name, err);
+        });
+      }
+    } catch (err) {
+      handleInstrumentError(name, err);
+    }
+  }
+
+  /* Sinkronkan semua setter audio dengan nilai default UI saat ini. */
+  function syncAudioSettings() {
+    var a = getAudio();
+    if (!a) return;
+    try { if (typeof a.setVolume === 'function') a.setVolume(Number(masterVolume.value) / 100); } catch (err) {}
+    try { if (typeof a.setReverb === 'function') a.setReverb(Number(reverbWet.value) / 100); } catch (err) {}
+    try { if (typeof a.setTranspose === 'function') a.setTranspose(transpose); } catch (err) {}
+    var eff = effectiveSustain();
+    try { if (typeof a.setSustain === 'function') a.setSustain(eff); } catch (err) {}
+    lastSustain = eff;
+  }
+
+  function hookAudio() {
+    var a = getAudio();
+    if (!a) return;
+    a.onStateChange = applyAudioState;
+    a.onInstrumentChange = applyInstrumentChange;
+    /* Fase 4 — callback Web MIDI (hanya dipakai bila audio menyediakannya) */
+    a.onMidiDevicesChange = handleMidiDevices;
+    a.onMidiNoteOn = handleMidiNoteOn;
+    a.onMidiNoteOff = handleMidiNoteOff;
+    a.onMidiSustain = handleMidiSustain;
+    if (a.instrument && INSTRUMENTS[a.instrument] && !instrumentPending) {
+      confirmedInstrument = a.instrument;
+      selectedInstrument = a.instrument;
+      markInstrument(a.instrument);
+    }
+    applyAudioState(a.state);
+    syncAudioSettings();
+    initMidiOnce();
+  }
+
+  function ensureAudio() {
+    userInteracted = true;
+    if (audioInitCalled) {
+      /* audio.js mereset initPromise saat gagal; izinkan retry bila state error */
+      var prev = getAudio();
+      if (prev && prev.state === 'error') audioInitCalled = false;
+      else return;
+    }
+    audioInitCalled = true;
+    hookAudio();
+    var a = getAudio();
+    if (!a) { applyAudioState('error'); return; }
+    try {
+      var result = a.init();
+      if (result && typeof result.catch === 'function') {
+        result.catch(function () {
+          var cur = getAudio();
+          if (!cur || cur.state !== 'ready') applyAudioState('error');
+        });
+      }
+    } catch (err) {
+      applyAudioState('error', err);
+      return;
+    }
+    if (a.state) applyAudioState(a.state);
+  }
+
+  /* =====================================================================
+     STATE TUTS: sumber tiap tuts (pointer / keyboard) di-ref-count agar
+     satu midi yang ditekan dua sumber tidak saling memutus noteOff.
+     ===================================================================== */
+  var keyEls = {};               /* midi -> elemen .key */
+  var heldSources = new Map();   /* midi -> Set(sourceId) */
+  var pointerNotes = new Map();  /* pointerId -> midi | null */
+  var keyNotes = new Map();      /* code -> midi yang benar-benar dibunyikan */
+
+  function press(midi, source, velocity) {
+    if (midi == null || midi < MIN_MIDI || midi > MAX_MIDI) return;
+    var set = heldSources.get(midi);
+    if (!set) {
+      set = new Set();
+      heldSources.set(midi, set);
+    }
+    if (set.has(source)) return;
+    set.add(source);
+    if (set.size === 1) {
+      var vel = (typeof velocity === 'number' && isFinite(velocity)) ? velocity : VELOCITY.dynamic;
+      var a = getAudio();
+      if (a && typeof a.noteOn === 'function') {
+        try { a.noteOn(midi, vel); } catch (err) { /* audio error tidak boleh menghentikan UI */ }
+      }
+      recordNoteStart(midi, source, vel); /* Fase 4 — dual recorder */
+    }
+    var el = keyEls[midi];
+    if (el) el.classList.add('active');
+    updateChord();
+  }
+
+  function release(midi, source) {
+    var set = heldSources.get(midi);
+    if (!set || !set.has(source)) return;
+    set.delete(source);
+    if (set.size > 0) return;
+    heldSources.delete(midi);
+    var a = getAudio();
+    if (a && typeof a.noteOff === 'function') {
+      try { a.noteOff(midi); } catch (err) { /* abaikan */ }
+    }
+    recordNoteEnd(midi, source); /* Fase 4 — dual recorder */
+    var el = keyEls[midi];
+    if (el) el.classList.remove('active');
+    updateChord();
+  }
+
+  function releaseAll() {
+    var a = getAudio();
+    heldSources.forEach(function (set, midi) {
+      if (a && typeof a.noteOff === 'function') {
+        try { a.noteOff(midi); } catch (err) { /* abaikan */ }
+      }
+      var el = keyEls[midi];
+      if (el) el.classList.remove('active');
+    });
+    heldSources.clear();
+    pointerNotes.clear();
+    keyNotes.clear();
+    recordCloseAllNotes(); /* Fase 4 — tutup note yang masih terbuka saat sedang merekam */
+    if (mmDrag) {
+      mmDrag = null;
+      minimap.classList.remove('dragging');
+    }
+    updateChord();
+  }
+
+  /* =====================================================================
+     FASE 3 — CHORD DETECTOR (dari not yang sedang ditahan, nada tombol/tuts)
+     ===================================================================== */
+  function heldMidis() {
+    var arr = [];
+    heldSources.forEach(function (set, midi) {
+      if (set && set.size > 0) arr.push(midi);
+    });
+    arr.sort(function (a, b) { return a - b; });
+    return arr;
+  }
+
+  function detectChordName(midis) {
+    if (!midis || midis.length < 2) return '—';
+    var pcs = [];
+    midis.forEach(function (m) {
+      var pc = ((m % 12) + 12) % 12;
+      if (pcs.indexOf(pc) === -1) pcs.push(pc);
+    });
+    if (pcs.length < 2) return '—';
+    var bass = ((midis[0] % 12) + 12) % 12; /* bass = not terendah yang ditekan */
+    var roots = [bass];
+    pcs.forEach(function (pc) { if (pc !== bass) roots.push(pc); });
+
+    for (var r = 0; r < roots.length; r++) {
+      var root = roots[r];
+      var rel = pcs.map(function (pc) { return (pc - root + 12) % 12; })
+        .sort(function (a, b) { return a - b; });
+      for (var p = 0; p < CHORD_PATTERNS.length; p++) {
+        var iv = CHORD_PATTERNS[p].intervals;
+        if (iv.length !== rel.length) continue;
+        var match = true;
+        for (var k = 0; k < iv.length; k++) {
+          if (iv[k] !== rel[k]) { match = false; break; }
+        }
+        if (!match) continue;
+        var name = NOTE_NAMES[root] + CHORD_PATTERNS[p].suffix;
+        if (root !== bass) name += '/' + NOTE_NAMES[bass];
+        return name;
+      }
+    }
+    return '—';
+  }
+
+  function updateChord() {
+    if (!chordNameEl && !chordNotesEl) return;
+    var midis = heldMidis();
+    if (chordNotesEl) {
+      chordNotesEl.textContent = midis.length
+        ? midis.map(noteName).join(' · ')
+        : 'Belum ada not';
+    }
+    if (chordNameEl) {
+      chordNameEl.textContent = detectChordName(midis);
+    }
+  }
+
+  /* =====================================================================
+     FASE 3 — AUDIO VISUALIZER (canvas, waveform default / bars)
+     ===================================================================== */
+  var vizCtx = (vizCanvas && vizCanvas.getContext) ? vizCanvas.getContext('2d') : null;
+  var vizMode = 'wave';
+  var vizData = null;
+  var vizW = 0;
+  var vizH = 0;
+  var vizDpr = 0;
+  var vizRunning = false;
+
+  function setVizMode(mode) {
+    vizMode = (mode === 'bars') ? 'bars' : 'wave';
+    vizData = null;
+    if (vizModeWave) {
+      var waveOn = vizMode === 'wave';
+      vizModeWave.classList.toggle('active', waveOn);
+      vizModeWave.setAttribute('aria-pressed', waveOn ? 'true' : 'false');
+    }
+    if (vizModeBars) {
+      var barsOn = vizMode === 'bars';
+      vizModeBars.classList.toggle('active', barsOn);
+      vizModeBars.setAttribute('aria-pressed', barsOn ? 'true' : 'false');
+    }
+  }
+
+  function resizeVisualizer() {
+    if (!vizCanvas || !vizCtx) return;
+    var rect = vizCanvas.getBoundingClientRect ? vizCanvas.getBoundingClientRect() : null;
+    var cssW = Math.max(1, Math.round((rect && rect.width) || vizCanvas.clientWidth || 300));
+    var cssH = Math.max(1, Math.round((rect && rect.height) || vizCanvas.clientHeight || 58));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cssW === vizW && cssH === vizH && dpr === vizDpr) return;
+    vizW = cssW;
+    vizH = cssH;
+    vizDpr = dpr;
+    vizCanvas.width = Math.round(cssW * dpr);
+    vizCanvas.height = Math.round(cssH * dpr);
+    if (vizCtx.setTransform) vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function readAnalyser() {
+    var a = getAudio();
+    if (!a) return null;
+    try {
+      var an = a.analyser || null;
+      if (!an || typeof an.frequencyBinCount !== 'number') return null;
+      return an;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function drawVisualizer() {
+    if (!vizCtx) return;
+    resizeVisualizer();
+    var w = vizW, h = vizH;
+    if (!w || !h) return;
+    vizCtx.clearRect(0, 0, w, h);
+
+    var an = readAnalyser();
+    var data = null;
+    if (an) {
+      if (vizMode === 'wave') {
+        var size = an.fftSize || 2048;
+        if (!vizData || vizData.length !== size) vizData = new Uint8Array(size);
+        if (typeof an.getByteTimeDomainData === 'function') {
+          try { an.getByteTimeDomainData(vizData); data = vizData; } catch (err) { data = null; }
+        }
+      } else {
+        var bins = an.frequencyBinCount;
+        if (!vizData || vizData.length !== bins) vizData = new Uint8Array(bins);
+        if (typeof an.getByteFrequencyData === 'function') {
+          try { an.getByteFrequencyData(vizData); data = vizData; } catch (err) { data = null; }
+        }
+      }
+    }
+
+    var mid = h / 2;
+    vizCtx.save();
+    vizCtx.shadowColor = 'rgba(230, 201, 106, 0.75)';
+    vizCtx.shadowBlur = 7;
+
+    if (vizMode === 'wave') {
+      vizCtx.strokeStyle = '#e6c96a';
+      vizCtx.lineWidth = 1.5;
+      vizCtx.lineJoin = 'round';
+      vizCtx.beginPath();
+      if (!data || data.length < 2) {
+        vizCtx.moveTo(0, mid);
+        vizCtx.lineTo(w, mid);
+      } else {
+        var n = data.length;
+        var stepX = w / (n - 1);
+        for (var i = 0; i < n; i++) {
+          var v = (data[i] - 128) / 128;
+          var x = i * stepX;
+          var y = mid - v * (h * 0.42);
+          if (i === 0) vizCtx.moveTo(x, y); else vizCtx.lineTo(x, y);
+        }
+      }
+      vizCtx.stroke();
+      /* garis tengah halus */
+      vizCtx.shadowBlur = 0;
+      vizCtx.globalAlpha = 0.22;
+      vizCtx.strokeStyle = '#c9a227';
+      vizCtx.lineWidth = 1;
+      vizCtx.beginPath();
+      vizCtx.moveTo(0, mid);
+      vizCtx.lineTo(w, mid);
+      vizCtx.stroke();
+    } else {
+      var bars = clamp(Math.floor(w / 6), 16, 56);
+      var gap = 2;
+      var bw = (w - gap * (bars - 1)) / bars;
+      var usable = data ? Math.floor(data.length * 0.72) : 0;
+      var grad = vizCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#ffe9a3');
+      grad.addColorStop(0.55, '#e6c96a');
+      grad.addColorStop(1, 'rgba(201, 162, 39, 0.35)');
+      vizCtx.fillStyle = grad;
+      vizCtx.shadowBlur = 4;
+      for (var b = 0; b < bars; b++) {
+        var val = 0;
+        if (data && usable > 0) {
+          var from = Math.floor((b / bars) * usable);
+          var to = Math.max(from + 1, Math.floor(((b + 1) / bars) * usable));
+          var sum = 0, cnt = 0;
+          for (var j = from; j < to && j < data.length; j++) { sum += data[j]; cnt++; }
+          val = cnt ? (sum / cnt) / 255 : 0;
+        }
+        var bh = Math.max(1.5, val * (h - 6));
+        var x0 = b * (bw + gap);
+        vizCtx.fillRect(x0, h - 2 - bh, bw, bh);
+      }
+    }
+    vizCtx.restore();
+  }
+
+  function vizLoop() {
+    if (!vizRunning) return;
+    drawVisualizer();
+    window.requestAnimationFrame(vizLoop);
+  }
+
+  /* =====================================================================
+     FASE 3 — SCALE HIGHLIGHTER (marker emas di semua tuts anggota scale)
+     ===================================================================== */
+  function applyScale() {
+    if (!scaleRootEl || !scaleTypeEl) return;
+    var root = Math.round(Number(scaleRootEl.value));
+    if (!isFinite(root)) root = 0;
+    root = ((root % 12) + 12) % 12;
+    var type = scaleTypeEl.value;
+    var iv = (type && Object.prototype.hasOwnProperty.call(SCALES, type)) ? SCALES[type] : null;
+    var pcs = null;
+    if (iv) {
+      pcs = {};
+      for (var i = 0; i < iv.length; i++) pcs[(root + iv[i]) % 12] = true;
+    }
+    for (var midi = MIN_MIDI; midi <= MAX_MIDI; midi++) {
+      var el = keyEls[midi];
+      if (!el) continue;
+      el.classList.toggle('in-scale', !!(pcs && pcs[midi % 12]));
+    }
+  }
+
+  /* =====================================================================
+     FASE 3 — METRONOME (Web Audio native dari context Tone, lookahead)
+     ===================================================================== */
+  var metroOn = false;
+  var metroBpm = 100;
+  var metroBeats = 4;
+  var metroBeat = 0;
+  var metroNextTime = 0;
+  var metroTimer = 0;
+  var metroVisTimers = [];
+  var metroClicks = [];
+  var metroRawMode = false;
+  var metroRaw = null;
+  var tapTimes = [];
+
+  function getRawContext() {
+    try {
+      if (window.Tone) {
+        var tc = null;
+        if (typeof window.Tone.getContext === 'function') tc = window.Tone.getContext();
+        if (!tc && window.Tone.context) tc = window.Tone.context;
+        if (tc) {
+          var raw = tc.rawContext || tc._rawContext;
+          if (raw) return raw;
+        }
+      }
+    } catch (err) { /* abaikan */ }
+    return null;
+  }
+
+  function metroNow() {
+    if (metroRawMode && metroRaw && typeof metroRaw.currentTime === 'number') {
+      return metroRaw.currentTime;
+    }
+    return nowSeconds();
+  }
+
+  function beatCountFromSig(sig) {
+    var m = /^(\d+)\s*\/\s*(\d+)$/.exec(String(sig || ''));
+    var n = m ? parseInt(m[1], 10) : 4;
+    if (!isFinite(n) || n < 1) n = 4;
+    return clamp(n, 1, 12);
+  }
+
+  function buildBeatDots() {
+    if (!beatIndicators) return;
+    while (beatIndicators.firstChild) beatIndicators.removeChild(beatIndicators.firstChild);
+    for (var i = 0; i < metroBeats; i++) {
+      var dot = document.createElement('span');
+      dot.className = 'beat-dot' + (i === 0 ? ' downbeat' : '');
+      dot.dataset.beat = String(i);
+      beatIndicators.appendChild(dot);
+    }
+  }
+
+  function setBeatDots(activeIndex) {
+    if (!beatIndicators) return;
+    var dots = beatIndicators.children;
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('active', i === activeIndex);
+    }
+  }
+
+  function clearBeatDots() {
+    if (!beatIndicators) return;
+    var dots = beatIndicators.children;
+    for (var i = 0; i < dots.length; i++) dots[i].classList.remove('active');
+  }
+
+  function updateMetroUI() {
+    if (!metronomeToggle) return;
+    metronomeToggle.classList.toggle('on', metroOn);
+    metronomeToggle.setAttribute('aria-pressed', metroOn ? 'true' : 'false');
+    if (metronomeLamp) metronomeLamp.classList.toggle('on', metroOn);
+    if (metronomeLabel) metronomeLabel.textContent = metroOn ? 'Stop' : 'Start';
+  }
+
+  function clearMetroVisTimers() {
+    for (var i = 0; i < metroVisTimers.length; i++) window.clearTimeout(metroVisTimers[i]);
+    metroVisTimers = [];
+  }
+
+  function cancelScheduledClicks() {
+    for (var i = 0; i < metroClicks.length; i++) {
+      var c = metroClicks[i];
+      try { if (c.osc && c.osc.stop) c.osc.stop(0); } catch (err) { /* abaikan */ }
+      try { if (c.osc && c.osc.disconnect) c.osc.disconnect(); } catch (err) { /* abaikan */ }
+      try { if (c.gain && c.gain.disconnect) c.gain.disconnect(); } catch (err) { /* abaikan */ }
+    }
+    metroClicks = [];
+  }
+
+  function playMetroClick(raw, time, accent) {
+    if (!raw || typeof raw.createOscillator !== 'function' || typeof raw.createGain !== 'function') return;
+    if (!raw.destination) return;
+    try {
+      var osc = raw.createOscillator();
+      var gain = raw.createGain();
+      osc.type = accent ? 'square' : 'triangle';
+      osc.frequency.setValueAtTime(accent ? 1500 : 1000, time);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(accent ? 0.32 : 0.18, time + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.06 : 0.045));
+      osc.connect(gain);
+      gain.connect(raw.destination);
+      osc.start(time);
+      osc.stop(time + 0.09);
+      var entry = { osc: osc, gain: gain };
+      metroClicks.push(entry);
+      osc.onended = function () {
+        var idx = metroClicks.indexOf(entry);
+        if (idx !== -1) metroClicks.splice(idx, 1);
+        try { osc.disconnect(); } catch (err) { /* abaikan */ }
+        try { gain.disconnect(); } catch (err) { /* abaikan */ }
+      };
+    } catch (err) { /* abaikan */ }
+  }
+
+  function scheduleBeatVisual(index, time) {
+    var now = metroNow();
+    var delay = Math.max(0, (time - now) * 1000);
+    var id = window.setTimeout(function () {
+      var idx = metroVisTimers.indexOf(id);
+      if (idx !== -1) metroVisTimers.splice(idx, 1);
+      if (!metroOn) return;
+      setBeatDots(index);
+    }, delay);
+    metroVisTimers.push(id);
+  }
+
+  function metroTick() {
+    if (!metroOn) return;
+    if (metroRawMode) {
+      var raw = getRawContext();
+      if (!raw) {
+        metroRawMode = false;
+        metroRaw = null;
+        metroNextTime = nowSeconds() + 0.02;
+      } else {
+        metroRaw = raw;
+      }
+    }
+    var now = metroNow();
+    if (metroNextTime < now - 0.5) metroNextTime = now + 0.02; /* tab tidur / clock melompat */
+    var guard = 0;
+    while (metroNextTime < now + 0.1 && guard < 16) {
+      guard++;
+      var t = metroNextTime;
+      var accent = (metroBeat === 0);
+      if (metroRawMode && metroRaw) playMetroClick(metroRaw, t, accent);
+      scheduleBeatVisual(metroBeat, t);
+      metroBeat = (metroBeat + 1) % metroBeats;
+      metroNextTime += 60 / metroBpm;
+    }
+  }
+
+  function startMetronome() {
+    if (metroOn || !metronomeToggle) return;
+    ensureAudio();
+    var raw = getRawContext();
+    metroRaw = raw;
+    metroRawMode = !!raw;
+    if (raw && raw.state === 'suspended' && typeof raw.resume === 'function') {
+      try {
+        var p = raw.resume();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      } catch (err) { /* abaikan */ }
+    }
+    metroOn = true;
+    metroBeat = 0;
+    clearMetroVisTimers();
+    cancelScheduledClicks();
+    clearBeatDots();
+    metroNextTime = metroNow() + 0.06;
+    updateMetroUI();
+    metroTimer = window.setInterval(metroTick, 25);
+    metroTick();
+  }
+
+  function stopMetronome() {
+    if (metroTimer) {
+      window.clearInterval(metroTimer);
+      metroTimer = 0;
+    }
+    metroOn = false;
+    metroBeat = 0;
+    clearMetroVisTimers();
+    cancelScheduledClicks();
+    clearBeatDots();
+    updateMetroUI();
+  }
+
+  function setMetroBpm(value) {
+    var n = Number(value);
+    if (!isFinite(n)) return;
+    metroBpm = clamp(Math.round(n), 40, 240);
+    if (metronomeBpm) {
+      if (Number(metronomeBpm.value) !== metroBpm) metronomeBpm.value = String(metroBpm);
+      setRangeFill(metronomeBpm, ((metroBpm - 40) / 200) * 100);
+    }
+    if (metronomeBpmValue) metronomeBpmValue.textContent = metroBpm + ' BPM';
+  }
+
+  function tapTempo() {
+    ensureAudio();
+    var now = (window.performance && typeof window.performance.now === 'function')
+      ? window.performance.now() : Date.now();
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes = [];
+    tapTimes.push(now);
+    if (tapTimes.length > 5) tapTimes.shift();
+    if (tapTimes.length >= 2) {
+      var sum = 0;
+      for (var i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+      var avg = sum / (tapTimes.length - 1);
+      if (avg > 0) setMetroBpm(60000 / avg);
+    }
+  }
+
+  /* =====================================================================
+     VELOCITY
+     ===================================================================== */
+  function velocityForKeyboard() {
+    return VELOCITY[velocityMode] || VELOCITY.dynamic;
+  }
+
+  /* Pointer: soft/medium/hard tetap; dynamic = 0.35 + 0.6 * posisi vertikal
+     di dalam tuts (atas = lembut, bawah = keras). */
+  function velocityForPointer(midi, clientY) {
+    if (velocityMode !== 'dynamic') return VELOCITY[velocityMode] || VELOCITY.dynamic;
+    var el = keyEls[midi];
+    if (!el) return VELOCITY.dynamic;
+    var r = el.getBoundingClientRect();
+    var yFrac = r.height > 0 ? clamp((clientY - r.top) / r.height, 0, 1) : 0.5;
+    return 0.35 + 0.6 * yFrac;
+  }
+
+  /* =====================================================================
+     BANGUN 88 TUTS (52 putih + 36 hitam) + label nama not + marker scale
+     ===================================================================== */
+  function buildKeyboard() {
+    var frag = document.createDocumentFragment();
+    var whiteBefore = 0;
+    for (var midi = MIN_MIDI; midi <= MAX_MIDI; midi++) {
+      var key = document.createElement('div');
+      key.dataset.midi = String(midi);
+      if (isWhite(midi)) {
+        key.className = 'key white';
+        whiteBefore++;
+      } else {
+        key.className = 'key black';
+        /* left = wk * (jumlah tuts putih sebelum midi ini) - wk * 0.3 */
+        key.style.left = 'calc(var(--wk) * ' + (whiteBefore - 0.3) + ')';
+      }
+      var mark = document.createElement('span');
+      mark.className = 'scale-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      key.appendChild(mark);
+      var label = document.createElement('span');
+      label.className = 'key-label';
+      label.textContent = noteName(midi);
+      key.appendChild(label);
+      keyEls[midi] = key;
+      frag.appendChild(key);
+    }
+    keyboard.appendChild(frag);
+  }
+
+  /* Badge huruf QWERTY hanya di 26 tuts putih blok aktif (tidak di tuts hitam) */
+  function updateShortcuts() {
+    var old = keyboard.querySelectorAll('.key-shortcut');
+    for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+    var start = LEVEL_START[baseOctave];
+    for (var j = 0; j < LEVEL_COUNT; j++) {
+      var midi = WHITE_KEYS[start + j];
+      if (midi == null || midi < MIN_MIDI || midi > MAX_MIDI) continue;
+      var key = keyEls[midi];
+      if (!key) continue;
+      var badge = document.createElement('span');
+      badge.className = 'key-shortcut';
+      badge.textContent = QWERTY_CHAR[QWERTY_ORDER[j]];
+      key.appendChild(badge);
+    }
+  }
+
+  /* =====================================================================
+     MINIMAP: 88 tuts mini + kotak viewport emas, drag untuk scroll
+     ===================================================================== */
+  function buildMinimap() {
+    var frag = document.createDocumentFragment();
+    var whiteBefore = 0;
+    var pct = 100 / 52; /* 52 tuts putih */
+    for (var midi = MIN_MIDI; midi <= MAX_MIDI; midi++) {
+      var k = document.createElement('div');
+      if (isWhite(midi)) {
+        k.className = 'mm-key white';
+        k.style.width = pct + '%';
+        whiteBefore++;
+      } else {
+        k.className = 'mm-key black';
+        k.style.left = ((whiteBefore - 0.3) * pct) + '%';
+        k.style.width = (0.6 * pct) + '%';
+      }
+      frag.appendChild(k);
+    }
+    minimapKeys.appendChild(frag);
+  }
+
+  function updateMinimap() {
+    var sw = vp.scrollWidth;
+    var cw = vp.clientWidth;
+    if (!sw || !cw) return;
+    var left = (vp.scrollLeft / sw) * 100;
+    var width = Math.min(100, (cw / sw) * 100);
+    minimapViewport.style.left = left + '%';
+    minimapViewport.style.width = width + '%';
+  }
+
+  var syncRaf = 0;
+  function requestMinimapSync() {
+    if (syncRaf) return;
+    syncRaf = window.requestAnimationFrame(function () {
+      syncRaf = 0;
+      updateMinimap();
+    });
+  }
+
+  function setKeyboardScroll(x) {
+    var max = Math.max(0, vp.scrollWidth - vp.clientWidth);
+    vp.scrollLeft = clamp(x, 0, max);
+    updateMinimap();
+  }
+
+  var mmDrag = null; /* { pointerId, startX, startScroll, rectWidth, scrollWidth } */
+
+  minimap.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    ensureAudio();
+    var rect = minimap.getBoundingClientRect();
+    if (!rect.width) return;
+
+    var onViewport = !!(e.target && e.target.closest && e.target.closest('#minimapViewport'));
+    var startScroll = vp.scrollLeft;
+
+    if (!onViewport) {
+      /* klik track: tengahkan posisi di titik klik */
+      var frac = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      setKeyboardScroll(frac * vp.scrollWidth - vp.clientWidth / 2);
+      startScroll = vp.scrollLeft;
+    }
+
+    mmDrag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startScroll: startScroll,
+      rectWidth: rect.width,
+      scrollWidth: vp.scrollWidth
+    };
+    try { minimap.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+    minimap.classList.add('dragging');
+    e.preventDefault();
+  });
+
+  minimap.addEventListener('pointermove', function (e) {
+    if (!mmDrag || e.pointerId !== mmDrag.pointerId) return;
+    var dx = e.clientX - mmDrag.startX;
+    setKeyboardScroll(mmDrag.startScroll + (dx / mmDrag.rectWidth) * mmDrag.scrollWidth);
+    e.preventDefault();
+  });
+
+  function endMinimapDrag(e) {
+    if (!mmDrag || e.pointerId !== mmDrag.pointerId) return;
+    mmDrag = null;
+    minimap.classList.remove('dragging');
+    try { minimap.releasePointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+  }
+
+  minimap.addEventListener('pointerup', endMinimapDrag);
+  minimap.addEventListener('pointercancel', endMinimapDrag);
+  minimap.addEventListener('lostpointercapture', endMinimapDrag);
+
+  vp.addEventListener('scroll', requestMinimapSync, { passive: true });
+  window.addEventListener('resize', requestMinimapSync);
+
+  /* =====================================================================
+     POINTER EVENTS DI KEYBOARD (mouse + multi-touch, slide antar tuts)
+     ===================================================================== */
+  function midiFromEvent(e) {
+    var el = document.elementFromPoint(e.clientX, e.clientY);
+    var keyEl = el && el.closest ? el.closest('.key') : null;
+    if (!keyEl) return null;
+    var midi = parseInt(keyEl.dataset.midi, 10);
+    return isNaN(midi) ? null : midi;
+  }
+
+  keyboard.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var keyEl = e.target && e.target.closest ? e.target.closest('.key') : null;
+    if (!keyEl) return;
+    ensureAudio();
+    e.preventDefault();
+    var midi = parseInt(keyEl.dataset.midi, 10);
+    if (isNaN(midi)) return;
+    pointerNotes.set(e.pointerId, midi);
+    try { keyboard.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+    press(midi, 'p:' + e.pointerId, velocityForPointer(midi, e.clientY));
+  });
+
+  keyboard.addEventListener('pointermove', function (e) {
+    if (!pointerNotes.has(e.pointerId)) return;
+    var prev = pointerNotes.get(e.pointerId);
+    var next = midiFromEvent(e);
+    if (next === prev) return;
+    if (prev != null) release(prev, 'p:' + e.pointerId);
+    pointerNotes.set(e.pointerId, next);
+    if (next != null) press(next, 'p:' + e.pointerId, velocityForPointer(next, e.clientY));
+  });
+
+  function endPointer(e) {
+    if (!pointerNotes.has(e.pointerId)) return;
+    var midi = pointerNotes.get(e.pointerId);
+    pointerNotes.delete(e.pointerId);
+    if (midi != null) release(midi, 'p:' + e.pointerId);
+    try { keyboard.releasePointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+  }
+
+  keyboard.addEventListener('pointerup', endPointer);
+  keyboard.addEventListener('pointercancel', endPointer);
+  keyboard.addEventListener('lostpointercapture', endPointer);
+  keyboard.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* =====================================================================
+     BLOK OKTAF (level 0..4): 26 tuts putih per blok + badge shortcut
+     ===================================================================== */
+  var baseOctave = DEFAULT_BASE_OCTAVE; /* level blok: 0 = C1–G4 … 4 = C5–C8 */
+
+  function updateOctaveUI() {
+    var start = LEVEL_START[baseOctave];
+    var first = WHITE_KEYS[start];
+    var lastIdx = Math.min(start + LEVEL_COUNT - 1, WHITE_KEYS.length - 1);
+    var last = WHITE_KEYS[lastIdx];
+    octaveValue.textContent = noteName(first) + ' – ' + noteName(last);
+    octaveDown.disabled = baseOctave <= BASE_MIN;
+    octaveUp.disabled = baseOctave >= BASE_MAX;
+    updateShortcuts();
+  }
+
+  /* Scroll agar tuts pertama blok (tombol Q) terlihat di kiri viewport */
+  function scrollToBlock() {
+    var start = LEVEL_START[baseOctave];
+    var el = keyEls[WHITE_KEYS[start]];
+    if (!el) return;
+    setKeyboardScroll(el.offsetLeft - 4);
+  }
+
+  function setOctave(next) {
+    var clamped = clamp(next, BASE_MIN, BASE_MAX);
+    var changed = clamped !== baseOctave;
+    baseOctave = clamped;
+    updateOctaveUI();
+    if (changed) {
+      scrollToBlock();
+      window.requestAnimationFrame(function () {
+        scrollToBlock();
+      });
+    }
+  }
+
+  octaveDown.addEventListener('click', function (e) {
+    ensureAudio();
+    setOctave(baseOctave - 1);
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  octaveUp.addEventListener('click', function (e) {
+    ensureAudio();
+    setOctave(baseOctave + 1);
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  /* =====================================================================
+     FASE 2 — INSTRUMEN
+     ===================================================================== */
+  Object.keys(instrumentButtons).forEach(function (name) {
+    var btn = instrumentButtons[name];
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+      selectInstrument(name);
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  });
+
+  /* =====================================================================
+     FASE 2 — SUSTAIN (tombol toggle + tahan Space)
+     ===================================================================== */
+  function effectiveSustain() { return sustainLatched || spaceHeld || midiSustainOn || playerSustainOn; }
+
+  function applySustain() {
+    var eff = effectiveSustain();
+    sustainToggle.classList.toggle('on', eff);
+    if (sustainLamp) sustainLamp.classList.toggle('on', eff);
+    sustainToggle.setAttribute('aria-pressed', sustainLatched ? 'true' : 'false');
+    if (eff !== lastSustain) {
+      lastSustain = eff;
+      var a = getAudio();
+      if (a && typeof a.setSustain === 'function') {
+        try { a.setSustain(eff); } catch (err) { /* abaikan */ }
+      }
+      recordSustain(eff); /* Fase 4 — catat CC64 saat merekam */
+    }
+  }
+
+  sustainToggle.addEventListener('click', function (e) {
+    ensureAudio();
+    sustainLatched = !sustainLatched;
+    applySustain();
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  /* =====================================================================
+     FASE 2 — MASTER VOLUME & HALL REVERB (0..100)
+     ===================================================================== */
+  function setRangeFill(input, pct) {
+    input.style.setProperty('--fill', clamp(pct, 0, 100) + '%');
+  }
+
+  function initSlider(input, valueEl) {
+    var raw = Number(input.value);
+    var v = isFinite(raw) ? clamp(raw, 0, 100) : 0;
+    valueEl.textContent = Math.round(v) + '%';
+    setRangeFill(input, v);
+  }
+
+  function readSlider(input, fallback) {
+    var raw = Number(input.value);
+    return isFinite(raw) ? clamp(raw, 0, 100) : fallback;
+  }
+
+  function sendVolume() {
+    var v = readSlider(masterVolume, 80);
+    masterVolumeValue.textContent = Math.round(v) + '%';
+    setRangeFill(masterVolume, v);
+    var a = getAudio();
+    if (a && typeof a.setVolume === 'function') {
+      try { a.setVolume(v / 100); } catch (err) { /* abaikan */ }
+    }
+  }
+
+  function sendReverb() {
+    var v = readSlider(reverbWet, 25);
+    reverbWetValue.textContent = Math.round(v) + '%';
+    setRangeFill(reverbWet, v);
+    var a = getAudio();
+    if (a && typeof a.setReverb === 'function') {
+      try { a.setReverb(v / 100); } catch (err) { /* abaikan */ }
+    }
+  }
+
+  masterVolume.addEventListener('input', function () { ensureAudio(); sendVolume(); });
+  reverbWet.addEventListener('input', function () { ensureAudio(); sendReverb(); });
+
+  /* =====================================================================
+     FASE 2 — VELOCITY SELECT
+     ===================================================================== */
+  velocitySelect.addEventListener('change', function () {
+    var v = velocitySelect.value;
+    if (Object.prototype.hasOwnProperty.call(VELOCITY, v)) velocityMode = v;
+    if (velocitySelect.blur) velocitySelect.blur();
+  });
+
+  /* =====================================================================
+     FASE 2 — TRANSPOSE (-12..+12)
+     ===================================================================== */
+  function updateTranspose(n, notify) {
+    transpose = clamp(n, TRANSPOSE_MIN, TRANSPOSE_MAX);
+    transposeValue.textContent = (transpose >= 0 ? '+' : '') + transpose + ' st';
+    transposeDown.disabled = transpose <= TRANSPOSE_MIN;
+    transposeUp.disabled = transpose >= TRANSPOSE_MAX;
+    if (notify !== false) {
+      var a = getAudio();
+      if (a && typeof a.setTranspose === 'function') {
+        try { a.setTranspose(transpose); } catch (err) { /* abaikan */ }
+      }
+    }
+  }
+
+  transposeDown.addEventListener('click', function (e) {
+    ensureAudio();
+    updateTranspose(transpose - 1);
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  transposeUp.addEventListener('click', function (e) {
+    ensureAudio();
+    updateTranspose(transpose + 1);
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  /* =====================================================================
+     FASE 2 — TOGGLE KEY LABELS (nama not + shortcut; marker scale tetap)
+     ===================================================================== */
+  function setKeyLabels(on) {
+    labelsOn = !!on;
+    keyboard.classList.toggle('labels-off', !labelsOn);
+    keyLabelsToggle.classList.toggle('on', labelsOn);
+    if (labelsLamp) labelsLamp.classList.toggle('on', labelsOn);
+    keyLabelsToggle.setAttribute('aria-pressed', labelsOn ? 'true' : 'false');
+  }
+
+  keyLabelsToggle.addEventListener('click', function (e) {
+    setKeyLabels(!labelsOn);
+    if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+
+  /* =====================================================================
+     FASE 3 — EVENT CONTROL (visualizer, scale, metronome)
+     ===================================================================== */
+  if (vizModeWave) {
+    vizModeWave.addEventListener('click', function (e) {
+      ensureAudio();
+      setVizMode('wave');
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
+  if (vizModeBars) {
+    vizModeBars.addEventListener('click', function (e) {
+      ensureAudio();
+      setVizMode('bars');
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
+
+  if (scaleRootEl) {
+    scaleRootEl.addEventListener('change', function () {
+      applyScale();
+      if (scaleRootEl.blur) scaleRootEl.blur();
+    });
+  }
+  if (scaleTypeEl) {
+    scaleTypeEl.addEventListener('change', function () {
+      applyScale();
+      if (scaleTypeEl.blur) scaleTypeEl.blur();
+    });
+  }
+
+  if (metronomeToggle) {
+    metronomeToggle.addEventListener('click', function (e) {
+      if (metroOn) stopMetronome(); else startMetronome();
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
+  if (metronomeBpm) {
+    metronomeBpm.addEventListener('input', function () {
+      ensureAudio();
+      setMetroBpm(metronomeBpm.value);
+    });
+    metronomeBpm.addEventListener('change', function () {
+      setMetroBpm(metronomeBpm.value);
+      if (metronomeBpm.blur) metronomeBpm.blur();
+    });
+  }
+  if (tapTempoBtn) {
+    tapTempoBtn.addEventListener('click', function (e) {
+      tapTempo();
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
+  if (timeSigSelect) {
+    timeSigSelect.addEventListener('change', function () {
+      metroBeats = beatCountFromSig(timeSigSelect.value);
+      buildBeatDots();
+      clearMetroVisTimers();
+      cancelScheduledClicks();
+      clearBeatDots();
+      metroBeat = 0;
+      if (metroOn) {
+        metroNextTime = metroNow() + 0.02;
+        metroTick();
+      }
+      if (timeSigSelect.blur) timeSigSelect.blur();
+    });
+  }
+
+  /* =====================================================================
+     FASE 4 — WEB MIDI INPUT (UI)
+     Audio menangani akses Web MIDI; UI hanya menampilkan status/perangkat
+     dan meneruskan note on/off/sustain ke jalur press/release yang sama.
+     ===================================================================== */
+  var midiInitStarted = false;
+  var midiSustainOn = false;
+
+  function midiSource(label) { return 'midi:' + String(label || 'midi-input'); }
+
+  function midiReadState() {
+    var a = getAudio();
+    if (!a) return { status: 'unsupported', devices: [], supported: null };
+    var status = typeof a.midiStatus === 'string' ? a.midiStatus : '';
+    var supported = typeof a.midiSupported === 'boolean' ? a.midiSupported : null;
+    var devices = Array.isArray(a.midiInputs) ? a.midiInputs : [];
+    if (!status) {
+      if (supported === false || typeof a.initMidi !== 'function') status = 'unsupported';
+      else status = 'idle';
+    }
+    return { status: status, devices: devices, supported: supported };
+  }
+
+  function midiDeviceName(device) {
+    if (!device) return 'MIDI Input';
+    var name = device.name || device.id || 'MIDI Input';
+    if (device.state === 'disconnected') name += ' (offline)';
+    return name;
+  }
+
+  function renderMidiUI(devicesOverride, statusOverride) {
+    if (!midiStatusEl && !midiDevicesEl) return;
+    var info = midiReadState();
+    var status = statusOverride || info.status;
+    var devices = Array.isArray(devicesOverride) ? devicesOverride : info.devices;
+    var text = 'MIDI gagal dimuat';
+    var detail = 'Terjadi kesalahan antarmuka MIDI.';
+    var state = 'error';
+    if (status === 'ready') {
+      if (devices.length > 0) {
+        text = devices.length + ' perangkat';
+        detail = devices.map(midiDeviceName).join(' · ');
+        state = 'ready';
+      } else {
+        text = 'Tidak ada perangkat';
+        detail = 'Belum ada perangkat MIDI terhubung.';
+        state = 'idle';
+      }
+    } else if (status === 'idle' || status === 'requesting') {
+      text = status === 'requesting' ? 'Menghubungkan…' : 'Mode idle';
+      detail = 'Menyiapkan akses Web MIDI…';
+      state = 'loading';
+    } else if (status === 'denied') {
+      text = 'Akses ditolak';
+      detail = 'Izin MIDI ditolak browser — izinkan lewat pengaturan situs.';
+      state = 'error';
+    } else if (status === 'unsupported') {
+      text = 'Tidak didukung';
+      detail = 'Browser ini tidak mendukung Web MIDI.';
+      state = 'error';
+    } else if (status === 'error') {
+      text = 'MIDI gagal dimuat';
+      detail = 'Terjadi kesalahan antarmuka MIDI.';
+      state = 'error';
+    }
+    if (midiStatusEl) {
+      midiStatusEl.textContent = text;
+      if (midiStatusEl.setAttribute) midiStatusEl.setAttribute('data-state', state);
+    }
+    if (midiDevicesEl) midiDevicesEl.textContent = detail;
+  }
+
+  function handleMidiDevices(devices, status) {
+    renderMidiUI(devices, status);
+  }
+
+  function handleMidiNoteOn(midi, velocity, deviceLabel) {
+    var m = Math.round(Number(midi));
+    if (!isFinite(m) || m < MIN_MIDI || m > MAX_MIDI) return;
+    var vel = Number(velocity);
+    if (!isFinite(vel)) vel = 0.8;
+    else if (vel > 1) vel = vel / 127;
+    vel = Math.max(0.01, Math.min(1, vel));
+    ensureAudio();
+    press(m, midiSource(deviceLabel), vel);
+  }
+
+  function handleMidiNoteOff(midi, deviceLabel) {
+    var m = Math.round(Number(midi));
+    if (!isFinite(m)) return;
+    release(m, midiSource(deviceLabel));
+  }
+
+  function handleMidiSustain(on) {
+    midiSustainOn = !!on;
+    applySustain();
+  }
+
+  function initMidiOnce() {
+    if (midiInitStarted) return;
+    midiInitStarted = true;
+    renderMidiUI();
+    var a = getAudio();
+    if (a && typeof a.initMidi === 'function') {
+      try {
+        Promise.resolve(a.initMidi()).then(function () { renderMidiUI(); })
+          .catch(function () { renderMidiUI(null, 'error'); });
+      } catch (err) { renderMidiUI(null, 'error'); }
+    }
+  }
+
+  /* =====================================================================
+     FASE 4 — DUAL RECORDER (audio + MIDI .mid)
+     Semua akses audio defensif; note user (pointer/QWERTY/MIDI) direkam,
+     note dari player MIDI diabaikan.
+     ===================================================================== */
+  var recState = 'idle'; /* idle | starting | recording | stopping */
+  var recStartSec = 0;
+  var recTimerId = 0;
+  var recNotes = [];
+  var recOpenNotes = new Map();
+  var recCC = [];
+  var recSustainState = false;
+  var recSuppressCC = false;
+  var recAudioUrl = null;
+  var recMidiUrl = null;
+
+  function getMidiCtor() {
+    if (typeof window.Midi === 'function') return window.Midi;
+    if (window.Midi && typeof window.Midi.Midi === 'function') return window.Midi.Midi;
+    return null;
+  }
+
+  function formatTime(seconds) {
+    var s = Math.max(0, Math.floor(Number(seconds) || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function recNow() { return Math.max(0, nowSeconds() - recStartSec); }
+
+  function recordNoteStart(midi, source, velocity) {
+    if (recState !== 'recording') return;
+    if (String(source || '').indexOf('player:') === 0) return;
+    if (recOpenNotes.has(midi)) return;
+    var v = (typeof velocity === 'number' && isFinite(velocity)) ? Math.max(0.01, Math.min(1, velocity)) : 0.8;
+    recOpenNotes.set(midi, { time: recNow(), velocity: v });
+  }
+
+  function recordNoteEnd(midi, source) {
+    if (recState !== 'recording') return;
+    if (String(source || '').indexOf('player:') === 0) return;
+    var open = recOpenNotes.get(midi);
+    if (!open) return;
+    recOpenNotes.delete(midi);
+    var t = open.time;
+    var dur = Math.max(0.01, recNow() - t);
+    recNotes.push({ midi: midi, time: t, duration: dur, velocity: open.velocity });
+  }
+
+  function closeRecordedNotesAt(t) {
+    var endT = Math.max(0, Number(t) || 0);
+    recOpenNotes.forEach(function (open, midi) {
+      recNotes.push({
+        midi: midi, time: open.time,
+        duration: Math.max(0.01, endT - open.time), velocity: open.velocity
+      });
+    });
+    recOpenNotes.clear();
+  }
+
+  function recordCloseAllNotes() {
+    if (recState !== 'recording') return;
+    closeRecordedNotesAt(recNow());
+  }
+
+  function recordSustain(eff) {
+    if (recState !== 'recording' || recSuppressCC) return;
+    var on = !!eff;
+    if (on === recSustainState) return;
+    recSustainState = on;
+    recCC.push({ time: recNow(), value: on ? 1 : 0 });
+  }
+
+  function setRecStatus(text, state) {
+    if (!recordStatusEl) return;
+    recordStatusEl.textContent = text;
+    if (recordStatusEl.setAttribute) recordStatusEl.setAttribute('data-state', state || 'idle');
+  }
+
+  function updateRecorderUI() {
+    if (!recordToggle) return;
+    var busy = recState === 'starting' || recState === 'stopping';
+    var recording = recState === 'recording';
+    recordToggle.classList.toggle('recording', recording);
+    recordToggle.classList.toggle('on', recording);
+    if (recordLamp) recordLamp.classList.toggle('on', recording);
+    recordToggle.disabled = busy;
+    if (recordToggle.setAttribute) {
+      recordToggle.setAttribute('aria-pressed', recording ? 'true' : 'false');
+      recordToggle.setAttribute('aria-busy', busy ? 'true' : 'false');
+    }
+    if (recordToggleLabel) recordToggleLabel.textContent = recording ? 'Stop' : 'Record';
+  }
+
+  function hideRecLink(link) {
+    if (!link) return;
+    link.classList.add('hidden');
+    if (link.removeAttribute) link.removeAttribute('href');
+    if (link.setAttribute) link.setAttribute('aria-disabled', 'true');
+  }
+
+  function showRecLink(link, url, filename) {
+    if (!link || !url) return;
+    link.href = url;
+    link.download = filename;
+    link.classList.remove('hidden');
+    if (link.setAttribute) link.setAttribute('aria-disabled', 'false');
+  }
+
+  function resetRecorderOutputs() {
+    if (recAudioUrl) { try { URL.revokeObjectURL(recAudioUrl); } catch (err) { /* abaikan */ } recAudioUrl = null; }
+    if (recMidiUrl) { try { URL.revokeObjectURL(recMidiUrl); } catch (err) { /* abaikan */ } recMidiUrl = null; }
+    if (recordPreviewEl) {
+      if (recordPreviewEl.removeAttribute) recordPreviewEl.removeAttribute('src');
+      if (recordPreviewEl.load) { try { recordPreviewEl.load(); } catch (err) { /* abaikan */ } }
+      recordPreviewEl.classList.add('hidden');
+    }
+    hideRecLink(downloadAudioLink);
+    hideRecLink(downloadMidiLink);
+    if (recordTimerEl) recordTimerEl.textContent = '0:00';
+  }
+
+  function extFromMime(mime) {
+    var m = String(mime || '').toLowerCase();
+    if (m.indexOf('mp4') >= 0) return 'm4a';
+    if (m.indexOf('ogg') >= 0) return 'ogg';
+    if (m.indexOf('mpeg') >= 0) return 'mp3';
+    return 'webm';
+  }
+
+  function waitForAudioReady(timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      ensureAudio();
+      var a = getAudio();
+      if (!a) { reject(new Error('Audio tidak tersedia')); return; }
+      if (a.state === 'ready') { resolve(a); return; }
+      if (a.state === 'error') { reject(new Error('Audio gagal dimuat')); return; }
+      var start = (window.performance && performance.now) ? performance.now() : Date.now();
+      var timer = setInterval(function () {
+        var cur = getAudio();
+        if (!cur) { clearInterval(timer); reject(new Error('Audio tidak tersedia')); return; }
+        if (cur.state === 'ready') { clearInterval(timer); resolve(cur); return; }
+        if (cur.state === 'error') { clearInterval(timer); reject(new Error('Audio gagal dimuat')); return; }
+        var nowT = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (nowT - start >= timeoutMs) { clearInterval(timer); reject(new Error('Audio belum siap (timeout)')); }
+      }, 60);
+    });
+  }
+
+  function beginMidiCapture() {
+    recStartSec = nowSeconds();
+    recNotes = [];
+    recOpenNotes.clear();
+    recCC = [];
+    recSustainState = effectiveSustain();
+    if (recSustainState) recCC.push({ time: 0, value: 1 });
+    if (recordTimerEl) recordTimerEl.textContent = '0:00';
+  }
+
+  function startRecording() {
+    if (recState !== 'idle') return;
+    recState = 'starting';
+    resetRecorderOutputs();
+    updateRecorderUI();
+    setRecStatus('Menyiapkan audio…', 'loading');
+    ensureAudio();
+    waitForAudioReady(10000).then(function (a) {
+      if (recState !== 'starting') return null;
+      if (typeof a.startAudioRecording !== 'function') {
+        throw new Error('Perekaman audio tidak didukung browser ini');
+      }
+      return Promise.resolve(a.startAudioRecording()).then(function (res) {
+        if (!res || !res.started) throw new Error((res && res.error) || 'MediaRecorder tidak dapat dimulai');
+        beginMidiCapture();
+        recState = 'recording';
+        updateRecorderUI();
+        setRecStatus('Merekam…', 'recording');
+        recTimerId = setInterval(function () {
+          if (recordTimerEl) recordTimerEl.textContent = formatTime(recNow());
+        }, 200);
+      });
+    }).catch(function (err) {
+      recState = 'idle';
+      if (recTimerId) { clearInterval(recTimerId); recTimerId = 0; }
+      updateRecorderUI();
+      setRecStatus('Gagal merekam: ' + ((err && err.message) || err || 'kesalahan tidak diketahui'), 'error');
+    });
+  }
+
+  function encodeRecordedMidi() {
+    var MidiCtor = getMidiCtor();
+    if (!MidiCtor) throw new Error('@tonejs/midi tidak tersedia');
+    if (recNotes.length === 0) throw new Error('tidak ada not terekam');
+    var midi = new MidiCtor();
+    try { midi.header.setTempo(Math.max(40, Math.min(240, Number(metroBpm) || 120))); } catch (err) { /* abaikan */ }
+    var track = midi.addTrack();
+    var notes = recNotes.slice().sort(function (x, y) { return x.time - y.time; });
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      track.addNote({
+        midi: n.midi,
+        time: Math.max(0, n.time),
+        duration: Math.max(0.01, n.duration),
+        velocity: Math.max(0.01, Math.min(1, n.velocity))
+      });
+    }
+    var ccs = recCC.slice().sort(function (x, y) { return x.time - y.time; });
+    for (var j = 0; j < ccs.length; j++) {
+      track.addCC({ number: 64, value: ccs[j].value ? 1 : 0, time: Math.max(0, ccs[j].time) });
+    }
+    return midi.toArray();
+  }
+
+  function stopRecording() {
+    if (recState !== 'recording') return;
+    recState = 'stopping';
+    var stopRel = recNow();
+    closeRecordedNotesAt(stopRel);
+    if (recSustainState) {
+      recCC.push({ time: stopRel, value: 0 });
+      recSustainState = false;
+    }
+    if (recTimerId) { clearInterval(recTimerId); recTimerId = 0; }
+    updateRecorderUI();
+    setRecStatus('Menyimpan rekaman…', 'loading');
+    var a = getAudio();
+    var stopPromise;
+    if (!a || typeof a.stopAudioRecording !== 'function') {
+      stopPromise = Promise.resolve({ blob: null, error: 'Perekam audio tidak tersedia' });
+    } else {
+      try { stopPromise = Promise.resolve(a.stopAudioRecording()); }
+      catch (err) { stopPromise = Promise.reject(err); }
+    }
+    stopPromise.catch(function (err) {
+      return { blob: null, error: (err && err.message) || String(err || 'gagal menghentikan perekam') };
+    }).then(function (res) {
+      var errors = [];
+      res = res || {};
+      if (res.blob) {
+        var mime = res.mimeType || res.blob.type || 'audio/webm';
+        var ext = extFromMime(mime);
+        try {
+          recAudioUrl = URL.createObjectURL(res.blob);
+          if (recordPreviewEl) {
+            recordPreviewEl.src = recAudioUrl;
+            recordPreviewEl.classList.remove('hidden');
+          }
+          showRecLink(downloadAudioLink, recAudioUrl, 'aurelia-recording.' + ext);
+        } catch (err) {
+          errors.push('Audio: ' + ((err && err.message) || 'gagal membuat URL'));
+        }
+      } else {
+        errors.push('Audio: ' + (res.error || 'tidak ada data rekaman'));
+      }
+      try {
+        if (!getMidiCtor()) throw new Error('@tonejs/midi tidak tersedia');
+        var bytes = encodeRecordedMidi();
+        var blob = new Blob([bytes], { type: 'audio/midi' });
+        recMidiUrl = URL.createObjectURL(blob);
+        showRecLink(downloadMidiLink, recMidiUrl, 'aurelia-recording.mid');
+      } catch (err) {
+        errors.push('MIDI: ' + ((err && err.message) || 'gagal membuat file MIDI'));
+      }
+      recState = 'idle';
+      recOpenNotes.clear();
+      updateRecorderUI();
+      var hasAudio = !!recAudioUrl;
+      var hasMidi = !!recMidiUrl;
+      if (errors.length === 0) setRecStatus('Rekaman tersimpan', 'ready');
+      else if (hasAudio || hasMidi) setRecStatus('Tersimpan sebagian — ' + errors.join(' · '), 'error');
+      else setRecStatus('Gagal: ' + errors.join(' · '), 'error');
+    });
+  }
+
+  /* =====================================================================
+     FASE 4 — MIDI PLAYER (.mid import, Play/Pause/Stop, progress)
+     ===================================================================== */
+  var playerEvents = [];
+  var playerNotes = [];
+  var playerDuration = 0;
+  var playerState = 'empty'; /* empty | ready | playing | paused | ended */
+  var playerPos = 0;
+  var playerStartPos = 0;
+  var playerStartMs = 0;
+  var playerCursor = 0;
+  var playerTimerId = 0;
+  var playerBusy = false;
+  var playerPlaySeq = 0;
+  var playerFileSeq = 0;
+  var playerHeld = new Map();
+  var playerSustainOn = false;
+  var playerFileName = '';
+
+  function nowMs() {
+    return (window.performance && performance.now) ? performance.now() : Date.now();
+  }
+
+  function setPlayerStatus(text, state) {
+    if (!playerStatusEl) return;
+    playerStatusEl.textContent = text;
+    if (playerStatusEl.setAttribute) playerStatusEl.setAttribute('data-state', state || 'idle');
+  }
+
+  function applyPlayerSustain(on) {
+    var flag = !!on;
+    if (flag === playerSustainOn) return;
+    playerSustainOn = flag;
+    recSuppressCC = true;
+    try { applySustain(); } finally { recSuppressCC = false; }
+  }
+
+  function releasePlayerNotes() {
+    playerHeld.forEach(function (midi, noteId) {
+      release(midi, 'player:' + noteId);
+    });
+    playerHeld.clear();
+  }
+
+  function stopPlayerTimer() {
+    if (playerTimerId) { clearInterval(playerTimerId); playerTimerId = 0; }
+  }
+
+  function updatePlayerProgress(pos) {
+    if (playerProgressFill) {
+      var pct = playerDuration > 0 ? Math.max(0, Math.min(100, (pos / playerDuration) * 100)) : 0;
+      playerProgressFill.style.width = pct.toFixed(2) + '%';
+    }
+    if (playerProgressBar && playerProgressBar.setAttribute) {
+      var val = playerDuration > 0 ? Math.round(Math.max(0, Math.min(1, pos / playerDuration)) * 100) : 0;
+      playerProgressBar.setAttribute('aria-valuenow', String(val));
+    }
+    if (playerTimeEl) playerTimeEl.textContent = formatTime(pos) + ' / ' + formatTime(playerDuration);
+  }
+
+  function updatePlayerUI() {
+    var hasFile = playerState !== 'empty' && playerEvents.length > 0;
+    if (playerPlayBtn) {
+      playerPlayBtn.disabled = !hasFile || playerBusy;
+      playerPlayBtn.textContent = playerState === 'playing' ? 'Pause' : 'Play';
+      if (playerPlayBtn.setAttribute) playerPlayBtn.setAttribute('aria-label', playerState === 'playing' ? 'Jeda pemutaran MIDI' : 'Putar MIDI');
+    }
+    if (playerStopBtn) {
+      playerStopBtn.disabled = !hasFile || playerBusy;
+    }
+  }
+
+  function resetPlayerForNewFile() {
+    playerPlaySeq++;
+    playerBusy = false;
+    stopPlayerTimer();
+    releasePlayerNotes();
+    applyPlayerSustain(false);
+    playerCursor = 0;
+    playerPos = 0;
+  }
+
+  function buildPlayerData(midi) {
+    var notes = [];
+    var events = [];
+    var duration = 0;
+    var tracks = (midi && Array.isArray(midi.tracks)) ? midi.tracks : [];
+    for (var t = 0; t < tracks.length; t++) {
+      var track = tracks[t];
+      var rawNotes = (track && Array.isArray(track.notes)) ? track.notes : [];
+      for (var i = 0; i < rawNotes.length; i++) {
+        var rn = rawNotes[i];
+        var midiNum = Math.round(Number(rn.midi));
+        var time = Number(rn.time);
+        if (!isFinite(midiNum) || midiNum < MIN_MIDI || midiNum > MAX_MIDI) continue;
+        if (!isFinite(time) || time < 0) continue;
+        var dur = Number(rn.duration);
+        if (!isFinite(dur) || dur <= 0) dur = 0.05;
+        var vel = Number(rn.velocity);
+        if (!isFinite(vel)) vel = 0.8;
+        else if (vel > 1) vel = vel / 127;
+        vel = Math.max(0.01, Math.min(1, vel));
+        var note = { noteId: notes.length, midi: midiNum, time: time, end: time + dur, duration: dur, velocity: vel };
+        notes.push(note);
+        events.push({ type: 'on', time: time, midi: midiNum, velocity: vel, noteId: note.noteId, prio: 2 });
+        events.push({ type: 'off', time: note.end, midi: midiNum, noteId: note.noteId, prio: 0 });
+        if (note.end > duration) duration = note.end;
+      }
+      var ccs = null;
+      try { ccs = (track && track.controlChanges) ? track.controlChanges[64] : null; } catch (err) { ccs = null; }
+      if (Array.isArray(ccs)) {
+        for (var c = 0; c < ccs.length; c++) {
+          var cc = ccs[c];
+          var ctime = Number(cc.time);
+          if (!isFinite(ctime) || ctime < 0) continue;
+          var cval = Number(cc.value);
+          events.push({ type: 'cc', time: ctime, value: (isFinite(cval) && cval >= 0.5) ? 1 : 0, prio: 1 });
+          if (ctime > duration) duration = ctime;
+        }
+      }
+    }
+    events.sort(function (a, b) {
+      if (a.time !== b.time) return a.time - b.time;
+      if (a.prio !== b.prio) return a.prio - b.prio;
+      var am = a.midi !== undefined ? a.midi : -1;
+      var bm = b.midi !== undefined ? b.midi : -1;
+      if (am !== bm) return am - bm;
+      var an = a.noteId !== undefined ? a.noteId : -1;
+      var bn = b.noteId !== undefined ? b.noteId : -1;
+      return an - bn;
+    });
+    return { events: events, notes: notes, duration: Math.max(0.05, duration) };
+  }
+
+  function readFileArrayBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      if (file && typeof file.arrayBuffer === 'function') {
+        file.arrayBuffer().then(resolve).catch(reject);
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('File tidak dapat dibaca')); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function handleMidiFile(file) {
+    if (!file) return;
+    var seq = ++playerFileSeq;
+    resetPlayerForNewFile();
+    playerState = 'empty';
+    playerEvents = [];
+    playerNotes = [];
+    playerDuration = 0;
+    playerPos = 0;
+    playerFileName = (file && file.name) ? file.name : 'file.mid';
+    updatePlayerProgress(0);
+    updatePlayerUI();
+    if (playerInfoEl) playerInfoEl.textContent = playerFileName;
+    var MidiCtor = getMidiCtor();
+    if (!MidiCtor) {
+      setPlayerStatus('@tonejs/midi tidak tersedia', 'error');
+      return;
+    }
+    setPlayerStatus('Membaca file…', 'loading');
+    readFileArrayBuffer(file).then(function (buf) {
+      if (seq !== playerFileSeq) return null;
+      var midi;
+      try { midi = new MidiCtor(buf); }
+      catch (err) { throw new Error('File MIDI tidak valid'); }
+      var data = buildPlayerData(midi);
+      if (data.notes.length === 0) throw new Error('tidak ada not 21–108 yang bisa diputar');
+      playerEvents = data.events;
+      playerNotes = data.notes;
+      playerDuration = data.duration;
+      playerPos = 0;
+      playerCursor = 0;
+      playerState = 'ready';
+      updatePlayerProgress(0);
+      updatePlayerUI();
+      if (playerInfoEl) {
+        playerInfoEl.textContent = playerFileName + ' · ' + data.notes.length + ' not · ' + formatTime(data.duration);
+      }
+      setPlayerStatus('Siap diputar', 'ready');
+    }).catch(function (err) {
+      if (seq !== playerFileSeq) return;
+      playerState = 'empty';
+      playerEvents = [];
+      playerNotes = [];
+      playerDuration = 0;
+      playerPos = 0;
+      updatePlayerProgress(0);
+      updatePlayerUI();
+      setPlayerStatus('Gagal memuat: ' + ((err && err.message) || err || 'kesalahan tidak diketahui'), 'error');
+    });
+  }
+
+  function applyPlayerEventsUpTo(pos) {
+    while (playerCursor < playerEvents.length && playerEvents[playerCursor].time <= pos + 1e-6) {
+      var ev = playerEvents[playerCursor];
+      playerCursor++;
+      if (ev.type === 'on') {
+        if (!playerHeld.has(ev.noteId)) {
+          press(ev.midi, 'player:' + ev.noteId, ev.velocity);
+          playerHeld.set(ev.noteId, ev.midi);
+        }
+      } else if (ev.type === 'off') {
+        if (playerHeld.has(ev.noteId)) {
+          release(ev.midi, 'player:' + ev.noteId);
+          playerHeld.delete(ev.noteId);
+        }
+      } else if (ev.type === 'cc') {
+        applyPlayerSustain(ev.value >= 0.5);
+      }
+    }
+  }
+
+  function finishPlayer() {
+    stopPlayerTimer();
+    releasePlayerNotes();
+    applyPlayerSustain(false);
+    playerPos = playerDuration;
+    playerCursor = playerEvents.length;
+    playerState = 'ended';
+    updatePlayerProgress(playerDuration);
+    setPlayerStatus('Selesai', 'ready');
+    updatePlayerUI();
+  }
+
+  function playerTick() {
+    if (playerState !== 'playing') return;
+    var pos = playerStartPos + (nowMs() - playerStartMs) / 1000;
+    if (pos > playerDuration) pos = playerDuration;
+    applyPlayerEventsUpTo(pos);
+    playerPos = pos;
+    updatePlayerProgress(pos);
+    if (pos >= playerDuration) finishPlayer();
+  }
+
+  function startPlayerPlayback() {
+    stopPlayerTimer();
+    releasePlayerNotes();
+    for (var i = 0; i < playerNotes.length; i++) {
+      var n = playerNotes[i];
+      if (n.time < playerPos && n.end > playerPos) {
+        press(n.midi, 'player:' + n.noteId, n.velocity);
+        playerHeld.set(n.noteId, n.midi);
+      }
+    }
+    var sus = 0;
+    for (var c = 0; c < playerEvents.length; c++) {
+      var ev = playerEvents[c];
+      if (ev.time > playerPos + 1e-6) break;
+      if (ev.type === 'cc') sus = ev.value;
+    }
+    applyPlayerSustain(sus >= 0.5);
+    playerCursor = playerEvents.length;
+    for (var k = 0; k < playerEvents.length; k++) {
+      if (playerEvents[k].time >= playerPos - 1e-9) { playerCursor = k; break; }
+    }
+    playerStartPos = playerPos;
+    playerStartMs = nowMs();
+    playerState = 'playing';
+    updatePlayerUI();
+    setPlayerStatus('Memutar…', 'playing');
+    updatePlayerProgress(playerPos);
+    playerTimerId = setInterval(playerTick, 30);
+  }
+
+  function pausePlayer() {
+    if (playerState !== 'playing') return;
+    var pos = playerStartPos + (nowMs() - playerStartMs) / 1000;
+    playerPos = Math.max(0, Math.min(playerDuration, pos));
+    stopPlayerTimer();
+    releasePlayerNotes();
+    applyPlayerSustain(false);
+    playerState = 'paused';
+    updatePlayerProgress(playerPos);
+    setPlayerStatus('Dijeda', 'idle');
+    updatePlayerUI();
+  }
+
+  function stopPlayer() {
+    playerPlaySeq++;
+    playerBusy = false;
+    stopPlayerTimer();
+    releasePlayerNotes();
+    applyPlayerSustain(false);
+    playerPos = 0;
+    playerCursor = 0;
+    if (playerState !== 'empty') {
+      playerState = playerEvents.length > 0 ? 'ready' : 'empty';
+      setPlayerStatus(playerEvents.length > 0 ? 'Dihentikan' : 'Belum ada file', 'idle');
+    }
+    updatePlayerProgress(0);
+    updatePlayerUI();
+  }
+
+  function playPlayer() {
+    if (playerState === 'empty' || playerBusy) return;
+    if (playerState === 'playing') { pausePlayer(); return; }
+    if (playerState === 'ended' || playerPos >= playerDuration - 0.001) playerPos = 0;
+    var seq = ++playerPlaySeq;
+    playerBusy = true;
+    updatePlayerUI();
+    setPlayerStatus('Menyiapkan audio…', 'loading');
+    ensureAudio();
+    waitForAudioReady(10000).then(function () {
+      if (seq !== playerPlaySeq || playerState === 'empty') return;
+      playerBusy = false;
+      if (playerEvents.length === 0) { updatePlayerUI(); return; }
+      startPlayerPlayback();
+    }).catch(function (err) {
+      if (seq !== playerPlaySeq) return;
+      playerBusy = false;
+      updatePlayerUI();
+      setPlayerStatus('Tidak dapat memutar: ' + ((err && err.message) || err || 'kesalahan tidak diketahui'), 'error');
+    });
+  }
+
+  /* =====================================================================
+     FASE 4 — listener kontrol MIDI / Recorder / Player
+     ===================================================================== */
+  if (recordToggle) {
+    recordToggle.addEventListener('click', function () {
+      if (recState === 'recording') stopRecording();
+      else if (recState === 'idle') startRecording();
+      if (recordToggle.blur) recordToggle.blur();
+    });
+  }
+  window.addEventListener('blur', function () {
+    if (recState === 'recording') stopRecording();
+  });
+  if (playerPlayBtn) {
+    playerPlayBtn.addEventListener('click', function () {
+      playPlayer();
+      if (playerPlayBtn.blur) playerPlayBtn.blur();
+    });
+  }
+  if (playerStopBtn) {
+    playerStopBtn.addEventListener('click', function () {
+      stopPlayer();
+      if (playerStopBtn.blur) playerStopBtn.blur();
+    });
+  }
+  if (midiFileInput) {
+    midiFileInput.addEventListener('change', function () {
+      var file = (midiFileInput.files && midiFileInput.files[0]) ? midiFileInput.files[0] : null;
+      if (file) handleMidiFile(file);
+      midiFileInput.value = '';
+    });
+  }
+
+  /* =====================================================================
+     KEYBOARD QWERTY
+     26 huruf = 26 tuts putih blok aktif; Shift + huruf = sharp (bila ada
+     tuts hitam di atasnya: putih dengan pc bukan E/B). Shift+E / Shift+B
+     tidak membunyikan apa pun.
+     ===================================================================== */
+  function isTypingTarget(target) {
+    if (!target) return false;
+    var tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return !!target.isContentEditable;
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTypingTarget(e.target)) return;
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!spaceHeld) {
+        spaceHeld = true;
+        ensureAudio();
+        applySustain();
+      }
+      return;
+    }
+    if (e.code === 'Minus') {
+      ensureAudio();
+      setOctave(baseOctave - 1);
+      e.preventDefault();
+      return;
+    }
+    if (e.code === 'Equal') {
+      ensureAudio();
+      setOctave(baseOctave + 1);
+      e.preventDefault();
+      return;
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(QWERTY_INDEX, e.code)) return;
+    e.preventDefault();
+    if (keyNotes.has(e.code)) return; /* sudah ditekan (mis. auto-repeat dimatikan) */
+
+    var white = WHITE_KEYS[LEVEL_START[baseOctave] + QWERTY_INDEX[e.code]];
+    if (white == null || white < MIN_MIDI || white > MAX_MIDI) return;
+    var midi = white;
+    if (e.shiftKey) {
+      var pc = white % 12;
+      if (pc === 4 || pc === 11) return; /* E / B tidak punya tuts hitam di atasnya */
+      midi = white + 1;
+      if (midi > MAX_MIDI) return; /* C8: tidak ada tuts hitam di atasnya */
+    }
+
+    ensureAudio();
+    keyNotes.set(e.code, midi);
+    press(midi, 'k:' + e.code, velocityForKeyboard());
+  });
+
+  window.addEventListener('keyup', function (e) {
+    if (e.code === 'Space') {
+      if (spaceHeld) {
+        spaceHeld = false;
+        applySustain();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (!keyNotes.has(e.code)) return;
+    var midi = keyNotes.get(e.code);
+    keyNotes.delete(e.code);
+    release(midi, 'k:' + e.code);
+  });
+
+  window.addEventListener('blur', function () {
+    spaceHeld = false;
+    releaseAll();
+    applySustain(); /* latched tetap; lampu mengikuti effective */
+  });
+
+  /* =====================================================================
+     INISIALISASI
+     ===================================================================== */
+  buildKeyboard();
+  buildMinimap();
+  updateOctaveUI();
+  markInstrument(selectedInstrument);
+  setInstrumentButtonsDisabled(false);
+  setKeyLabels(true);
+  initSlider(masterVolume, masterVolumeValue);
+  initSlider(reverbWet, reverbWetValue);
+  updateTranspose(0, false);
+  hookAudio();  /* pasang callback + sinkron setter default (volume, reverb, transpose, sustain) */
+  applySustain();
+
+  /* Fase 3 init (defensif per fitur) */
+  setVizMode('wave');
+  if (metronomeBpm) setMetroBpm(metronomeBpm.value);
+  if (timeSigSelect) metroBeats = beatCountFromSig(timeSigSelect.value);
+  buildBeatDots();
+  updateMetroUI();
+  updateChord();
+  applyScale();
+
+  /* Fase 4 init (defensif) */
+  updateRecorderUI();
+  updatePlayerUI();
+  updatePlayerProgress(0);
+  renderMidiUI();
+  if (vizCtx) {
+    vizRunning = true;
+    resizeVisualizer();
+    window.requestAnimationFrame(vizLoop);
+  }
+
+  /* Awal: tampilkan blok aktif (Q = C4) di kiri viewport */
+  scrollToBlock();
+  window.requestAnimationFrame(function () {
+    if (!userInteracted) scrollToBlock();
+    updateMinimap();
+  });
+})();
+  </script>
+</body>
+</html>
